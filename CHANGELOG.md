@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Natural-language scenario authoring: `scenario-author` skill plus `aliases` in the locator registry; QA can describe flows in plain language and the agent generates deterministic `.spec.ts` files. NL specs (`*.nl.md`) with generated counterparts (`*-generated.spec.ts`) and a `gen:scenarios` drift check were added.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

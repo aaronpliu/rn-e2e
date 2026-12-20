@@ -34,6 +34,18 @@ multiple apps and devices (real devices, simulators, cloud).
 - Bump version / release: use the `release-manager` skill (see below) or
   `npm run release:patch|minor|major`
 
+## Authoring scenarios in natural language
+
+Use the **scenario-author** skill at `.claude/skills/scenario-author/SKILL.md`
+(mirror: `scenario-author.skill.md` in project root). A QA describes a flow in plain
+language (any language); the agent maps words to logical names via `description` +
+`aliases` in `src/locators.ts` and writes a `scenarios/*.spec.ts` using only DSL verbs.
+If a step has no matching logical element, the agent stops and proposes a registry
+entry instead of inventing a selector. NL specs live in `scenarios/*.nl.md`; their
+generated counterparts are `*-generated.spec.ts`. Run `npm run gen:scenarios` to
+check every NL spec has a generated file. CI runs only generated `.spec.ts` with
+zero LLM calls.
+
 ## Releases
 
 Use the **release-manager** skill located at `.claude/skills/release-manager/SKILL.md`

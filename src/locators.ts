@@ -18,6 +18,12 @@ import type { Platform } from './types.js';
 export interface Locator {
   /** Human-readable note for QA */
   description?: string;
+  /**
+   * Natural-language aliases used by the scenario-author skill to map a QA's
+   * plain-language request to this logical element. Include synonyms and
+   * non-English terms the team may use.
+   */
+  aliases?: string[];
   strategies: Array<Strategy>;
 }
 
@@ -50,6 +56,7 @@ export const registry: Record<string, Locator> = {
   // ------- Login page -------
   usernameField: {
     description: 'Account input field',
+    aliases: ['account', 'username', 'email', '账号', '用户名'],
     strategies: [
       { kind: 'testId', value: 'login.account.input' },
       { kind: 'accessibilityLabel', value: '账号输入框' },
@@ -57,6 +64,7 @@ export const registry: Record<string, Locator> = {
   },
   passwordField: {
     description: 'Password input field',
+    aliases: ['password', 'pwd', '密码'],
     strategies: [
       { kind: 'testId', value: 'login.password.input' },
       { kind: 'accessibilityLabel', value: '密码输入框' },
@@ -64,6 +72,7 @@ export const registry: Record<string, Locator> = {
   },
   studentRoleButton: {
     description: '"Student" role button on the login page (auto-fills account + password when selected)',
+    aliases: ['student', 'student role', 'learner', '学生', '学生角色'],
     strategies: [
       { kind: 'testId', value: 'login.role.student' },
       { kind: 'accessibilityLabel', value: '学生' },
@@ -71,6 +80,7 @@ export const registry: Record<string, Locator> = {
   },
   loginButton: {
     description: 'Login button',
+    aliases: ['login', 'sign in', 'submit login', '登录', '登录按钮'],
     strategies: [
       { kind: 'testId', value: 'login.submit' },
       { kind: 'accessibilityLabel', value: '登录' },
@@ -78,6 +88,7 @@ export const registry: Record<string, Locator> = {
   },
   welcomeText: {
     description: 'Welcome text after successful login',
+    aliases: ['welcome', 'greeting', 'home greeting', '欢迎', '欢迎语'],
     strategies: [
       { kind: 'testId', value: 'home.greeting' },
       { kind: 'text', value: '下午好' }, // substring match; see note below
@@ -87,6 +98,7 @@ export const registry: Record<string, Locator> = {
   // ------- Bottom navigation -------
   homeTab: {
     description: 'Bottom navigation "Home"',
+    aliases: ['home', 'homepage', '首页'],
     strategies: [
       { kind: 'testId', value: 'nav.home' },
       { kind: 'accessibilityLabel', value: '首页' },
@@ -94,6 +106,7 @@ export const registry: Record<string, Locator> = {
   },
   coursesTab: {
     description: 'Bottom navigation "Courses"',
+    aliases: ['courses', 'course', '课程'],
     strategies: [
       { kind: 'testId', value: 'nav.course' },
       { kind: 'accessibilityLabel', value: '课程' },
@@ -101,6 +114,7 @@ export const registry: Record<string, Locator> = {
   },
   profileTab: {
     description: 'Bottom navigation "Profile"',
+    aliases: ['profile', 'me', 'mine', '我的'],
     strategies: [
       { kind: 'testId', value: 'nav.profile' },
       { kind: 'accessibilityLabel', value: '我的' },
@@ -108,6 +122,7 @@ export const registry: Record<string, Locator> = {
   },
   logoutButton: {
     description: 'Logout button on the "Profile" page',
+    aliases: ['logout', 'sign out', '退出登录', '登出'],
     strategies: [
       { kind: 'testId', value: 'profile.logout' },
       { kind: 'accessibilityLabel', value: '退出登录' },
@@ -117,6 +132,7 @@ export const registry: Record<string, Locator> = {
   // ------- Home / subjects -------
   chineseCard: {
     description: '"Chinese" subject card on the home page',
+    aliases: ['chinese', 'chinese subject', '语文', '语文科目'],
     strategies: [
       { kind: 'testId', value: 'home.subject.chinese' },
       { kind: 'text', value: '语文' },
@@ -124,6 +140,7 @@ export const registry: Record<string, Locator> = {
   },
   schoolLifeUnit: {
     description: '"School Life" unit on the Chinese course page',
+    aliases: ['school life', 'unit 1', '学校生活', '单元'],
     strategies: [
       { kind: 'testId', value: 'course.unit.school_life' },
       { kind: 'accessibilityLabel', value: '学校生活，共 3 课时' }, // substring match
@@ -131,6 +148,7 @@ export const registry: Record<string, Locator> = {
   },
   firstTask: {
     description: 'First concrete task "大青树下的小学"',
+    aliases: ['first task', 'first lesson', '大青树下的小学', '第一课'],
     strategies: [
       { kind: 'testId', value: 'course.task.daqingshu' },
       { kind: 'accessibilityLabel', value: '大青树下的小学' },
@@ -138,6 +156,7 @@ export const registry: Record<string, Locator> = {
   },
   taskTitle: {
     description: 'Title on the task detail page',
+    aliases: ['task title', 'lesson title', '任务标题', '课文标题'],
     strategies: [
       { kind: 'testId', value: 'task.title' },
       { kind: 'iosPredicate', value: 'label == "大青树下的小学"' },

@@ -1,0 +1,73 @@
+---
+name: scenario-author
+description: Generate or update a test scenario (.spec.ts) from a QA's natural-language description. Use when a QA asks to "write a test", "create a scenario", "add a test case", or describes a UI flow in plain language for this project.
+---
+
+# Scenario Author
+
+Turn a natural-language test request into a committed, deterministic scenario file.
+The AI authors the test once; CI runs only plain TypeScript with **no LLM in the loop**.
+
+## When to use
+
+- "Write a test that logs in as a student and opens the first Chinese task"
+- "Add a scenario for wrong password"
+- "用自然语言写一个登录测试" (any language is fine)
+- Update an existing scenario described in plain language
+
+## Hard rules (never violate)
+
+1. **Emit only the DSL verbs** `tap`, `type`, `see`, `scrollUntilVisible`, `back`.
+   No Appium API, no selectors, no XPath, no waits in the generated file.
+2. **Use only logical names registered in `src/locators.ts`.** Map the QA's words to
+   a logical name via that entry's `description` and `aliases`.
+3. **If a step has no matching logical element, STOP.** Propose a new registry entry
+   (logical name + description + aliases + strategies) and ask the QA to confirm —
+   never invent a selector inline.
+4. Every action should be followed by a `see` assertion where a logical element exists
+   (Shopify pattern: action = assertion).
+5. Bind the scenario to an app with `{ app: '<key>' }` matching `config/apps.json`.
+6. Comments and scenario names in English; Chinese strings only as app UI test data.
+
+## Procedure
+
+1. Read `AGENTS.md`, `src/locators.ts`, and 1–2 existing `scenarios/*.spec.ts` for style.
+2. Break the user's request into ordered steps.
+3. For each step, find the logical element whose `description` or `aliases` best matches
+   the user's words (case-insensitive; match any language).
+4. Write `scenarios/<name>.spec.ts` using the template below.
+5. Run `npm run typecheck`. If it fails, fix and re-run before reporting done.
+6. Show the user the generated file and explain any assumptions. Do not commit unless asked.
+
+## Template
+
+```ts
+import { scenario } from '../src/scenario.js';
+
+scenario('<English scenario name>', async (t) => {
+  // 1. <business step in English>
+  await t.tap('<logicalName>');
+  await t.see('<logicalName>');
+  // 2. ...
+}, { app: '<app key>' });
+```
+
+## If the user provided a `.nl.md` spec
+
+A natural-language spec lives next to its generated scenario, e.g.:
+
+```
+scenarios/login.nl.md   ← human-maintained, plain language
+scenarios/login.spec.ts ← generated from it, committed, run by CI
+```
+
+When asked to `npm run gen:scenarios` (or "sync the NL specs"), read every `*.nl.md`
+and regenerate its matching `*.spec.ts`, following the same rules above. The NL spec
+is the source of truth; the `.spec.ts` is a build artifact that CI runs with zero LLM calls.
+
+## Notes
+
+- The `aliases` field in `src/locators.ts` is the NL→logical-name vocabulary. When the
+  team uses a new phrase for an element, add it there — not in the scenario.
+- For live app exploration to discover new elements, use agent-device MCP; that is an
+  authoring-time aid only, never part of CI execution.
