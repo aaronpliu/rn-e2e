@@ -1,0 +1,18 @@
+{
+  "_comment": "App configuration: supports multiple apps; each app is referenced by key. Scenarios bind to an app via the `app` field or the CLI --app flag.",
+  "apps": {
+    "lexue": {
+      "name": "Lexue",
+      "appId": {
+        "android": "com.lexue.app",
+        "ios": "com.lexue.app"
+      },
+      "appFile": {
+        "android": "apps/lexue-debug.apk",
+        "ios": "apps/lexue.app"
+      },
+      "backend": "http://10.0.2.2:3000",
+      "description": "Lexue learning app (test build)"
+    }
+  }
+}

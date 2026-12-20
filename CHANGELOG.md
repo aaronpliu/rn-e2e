@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-20
+
+### Added
+- Initial project skeleton: QA-friendly mobile E2E framework with Appium 4 as the default engine.
+- Pluggable `Engine` interface with a registered `appium` engine and a `vision` fallback stub.
+- Scenario DSL (`scenario` / `TestContext`) with automatic assertion on every step (Shopify pattern).
+- Multi-strategy locator fallback in `src/locators.ts` (testID → iOS predicate / class chain → text).
+- RN iOS deep-tree mitigations in the Appium engine (`snapshotMaxDepth`, `snapshotMaxChildren`, `accessibilityDeadline`, native locating over XPath).
+- Multi-app configuration: `config/apps.json` and `config/devices.json` decouple apps from devices; CLI `--app` + `--device` selection.
+- JUnit XML and human-readable HTML reports with automatic screenshot evidence on failure.
+- Example scenarios and a real-use-case scenario (Lexue student login → Chinese subject → task).
+- GitHub Actions workflow for iOS simulator and Android device E2E runs.
+- `release-manager` skill and `scripts/bump-version.mjs` for one-command version bumps.

@@ -1,0 +1,29 @@
+{
+  "name": "rn-e2e-framework",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "QA-friendly, engine-pluggable mobile E2E framework for React Native (Appium 4 first)",
+  "scripts": {
+    "test": "tsx src/cli.ts run",
+    "test:ios": "tsx src/cli.ts run --device ios-sim",
+    "test:android": "tsx src/cli.ts run --device android-phone",
+    "test:lexue": "tsx src/cli.ts run --app lexue --device android-phone",
+    "typecheck": "tsc --noEmit",
+    "doctor": "tsx src/cli.ts doctor",
+    "release:patch": "node scripts/bump-version.mjs patch",
+    "release:minor": "node scripts/bump-version.mjs minor",
+    "release:major": "node scripts/bump-version.mjs major"
+  },
+  "dependencies": {
+    "webdriverio": "^9.12.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  }
+}

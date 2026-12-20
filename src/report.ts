@@ -1,0 +1,77 @@
+/**
+ * Report output: JUnit XML (for CI) + human-readable HTML (for QA).
+ */
+import { writeFileSync, mkdirSync } from 'node:fs';
+import type { ScenarioResult } from './types.js';
+
+function escapeXml(s: string): string {
+  return s.replace(/[<>&"']/g, (c) =>
+    ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c] ?? c,
+  );
+}
+
+export function writeJUnit(results: ScenarioResult[], outDir: string): string {
+  mkdirSync(outDir, { recursive: true });
+  const failures = results.filter((r) => r.status === 'failed').length;
+  const xml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<testsuites tests="${results.length}" failures="${failures}">`,
+    `<testsuite name="rn-e2e" tests="${results.length}" failures="${failures}">`,
+    ...results.map((r) => {
+      const body = r.steps
+        .map((s) => {
+          const fail = s.status === 'failed'
+            ? `\n        <failure message="${escapeXml(s.error ?? '')}">${escapeXml(s.error ?? '')}</failure>`
+            : '';
+          return `      <testcase name="${escapeXml(s.name)}" time="${(s.durationMs / 1000).toFixed(2)}">${fail}\n      </testcase>`;
+        })
+        .join('\n');
+      return `    <testsuite name="${escapeXml(r.name)}" tests="${r.steps.length}">\n${body}\n    </testsuite>`;
+    }),
+    '</testsuite>',
+    '</testsuites>',
+  ].join('\n');
+  const path = `${outDir}/junit.xml`;
+  writeFileSync(path, xml);
+  return path;
+}
+
+export function writeHtml(results: ScenarioResult[], outDir: string): string {
+  mkdirSync(outDir, { recursive: true });
+  const passed = results.filter((r) => r.status === 'passed').length;
+  const rows = results
+    .map((r) => {
+      const color = r.status === 'passed' ? '#2e7d32' : '#c62828';
+      const steps = r.steps
+        .map(
+          (s) =>
+            `<li style="color:${s.status === 'passed' ? '#333' : '#c62828'}">` +
+            `${s.status === 'passed' ? '✓' : '✗'} ${escapeHtml(s.name)} ` +
+            `<small>(${(s.durationMs / 1000).toFixed(1)}s)</small>` +
+            (s.error ? `<br><small>${escapeHtml(s.error)}</small>` : '') +
+            (s.screenshot ? `<br><a href="${escapeHtml(s.screenshot)}">Screenshot evidence</a>` : '') +
+            `</li>`,
+        )
+        .join('');
+      return `<section><h3 style="color:${color}">${r.status === 'passed' ? '✅' : '❌'} ${escapeHtml(r.name)}</h3>` +
+        `<p><small>Engine: ${escapeHtml(r.engine)} · Device: ${escapeHtml(r.device)} · ` +
+        `${(r.durationMs / 1000).toFixed(1)}s</small></p><ul>${steps}</ul></section>`;
+    })
+    .join('');
+
+  const html = `<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8">
+<title>Mobile E2E Test Report</title>
+<style>body{font-family:system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem}
+ul{line-height:1.8}section{border-bottom:1px solid #eee;padding:1rem 0}</style></head>
+<body><h1>Mobile E2E Test Report</h1>
+<p>Passed ${passed} / ${results.length}</p>${rows || '<p>No scenarios to run</p>'}</body></html>`;
+  const path = `${outDir}/report.html`;
+  writeFileSync(path, html);
+  return path;
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[<>&"]/g, (c) =>
+    ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c] ?? c,
+  );
+}

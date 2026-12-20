@@ -1,0 +1,165 @@
+/**
+ * Appium 4 engine (default engine).
+ *
+ * Key RN handling:
+ *  - testID mapping: iOS = accessibility id, Android = resource-id (WebdriverIO's ~ selector adapts automatically);
+ *  - RN iOS deep accessibility tree: sets snapshotMaxDepth / pageSourceExcludedAttributes,
+ *    and uses the multi-strategy fallback in locators.ts (testID → predicate → class chain → text);
+ *  - All waits are condition-based (waitForExist), never fixed sleeps (Shopify pattern).
+ *
+ * Depends on webdriverio 9.x (supports Appium 4 / Node 20.19+).
+ */
+import { remote } from 'webdriverio';
+// WebdriverIO 9's Browser / Element types are a global namespace; no import needed.
+import type { DeviceAppPair, Engine } from '../types.js';
+import { resolveAppFile } from '../../config/index.js';
+import { strategiesFor, toWdioSelector, type Strategy } from '../locators.js';
+
+export class AppiumEngine implements Engine {
+  readonly name = 'appium';
+  private client: WebdriverIO.Browser | undefined;
+  private platform: 'ios' | 'android' = 'android';
+
+  async start(pair: DeviceAppPair): Promise<void> {
+    const { device, app } = pair;
+    this.platform = device.platform;
+
+    // Resolve the install package / identifier from the app config (no hard-coded values)
+    const appFile = resolveAppFile(app, device.platform);
+    const appId = app.appId[device.platform];
+
+    // Appium 4 / XCUITest 13.x W3C capabilities.
+    //
+    // About the RN iOS deep hierarchy (important fact, see README):
+    //  - It is an Apple XCTest hard limit (AX snapshot depth capped at 62; deeper fails with
+    //    kAXErrorIllegalArgument or is not returned at all). Appium 4 does not fix it;
+    //    official issue #14825 is still open.
+    //  - Best available mitigations: snapshotMaxDepth up to 62 (default is already 50),
+    //    snapshotMaxChildren to limit wide trees, exclude irrelevant attributes, and
+    //    accessibilityDeadline to fail fast instead of hanging.
+    //  - Locating must use native strategies (accessibility id / predicate / class chain),
+    //    never XPath (~10x slower and built on the truncated page source).
+    const baseCaps: Record<string, unknown> = {
+      platformName: device.platform === 'ios' ? 'iOS' : 'Android',
+      'appium:automationName': device.platform === 'ios' ? 'XCUITest' : 'UiAutomator2',
+      // Install the package if present; otherwise launch the already-installed app by appId
+      'appium:app': appFile ?? appId,
+      'appium:noReset': true,
+      'appium:newCommandTimeout': 300,
+      // ↓ RN iOS deep-tree mitigations (only meaningful on iOS)
+      'appium:snapshotMaxDepth': 62,
+      'appium:snapshotMaxChildren': 300,
+      'appium:pageSourceExcludedAttributes': 'visible,accessible,customActions',
+      'appium:waitForIdleTimeout': 0, // do not wait for idle on pure reads, reducing hangs
+      'appium:animationCoolOffTimeout': 0,
+      'appium:accessibilityDeadline': 2000, // WDA 16.8+: fail fast if the AX snapshot stalls
+      ...device.capabilities,
+    };
+
+    this.client = await remote({
+      hostname: process.env.APPIUM_HOST ?? '127.0.0.1',
+      port: Number(process.env.APPIUM_PORT ?? 4723),
+      path: '/',
+      capabilities: baseCaps,
+      logLevel: 'warn',
+    });
+  }
+
+  async stop(): Promise<void> {
+    await this.client?.deleteSession();
+    this.client = undefined;
+  }
+
+  private get browser(): WebdriverIO.Browser {
+    if (!this.client) throw new Error('Engine has not been started yet');
+    return this.client;
+  }
+
+  async openApp(): Promise<void> {
+    await this.browser.activateApp(process.env.APP_ID ?? '');
+  }
+
+  /** Convert a strategy into a single WebdriverIO selector argument */
+  private selectorOf(strategy: Strategy): string {
+    const { selector, value } = toWdioSelector(strategy, this.platform);
+    // WebdriverIO's ~ prefix is itself the selector; others use `selector=value`
+    if (selector === '~') return `~${value}`;
+    if (selector === 'xpath') return `xpath=${value}`;
+    if (selector === '-ios predicate string') return `-ios predicate string=${value}`;
+    if (selector === '-ios class chain') return `-ios class chain=${value}`;
+    return `${selector}=${value}`;
+  }
+
+  /** Multi-strategy fallback: try in order until an element is found */
+  private async find(logicalName: string): Promise<WebdriverIO.Element> {
+    const strategies = strategiesFor(logicalName, this.platform);
+    let lastError: unknown;
+
+    for (const strategy of strategies) {
+      try {
+        // WebdriverIO 9: $ returns ChainablePromiseElement; await resolves it to an Element
+        const el = await this.browser.$(this.selectorOf(strategy));
+        if (await el.isExisting()) return el as unknown as WebdriverIO.Element;
+      } catch (error) {
+        lastError = error;
+        // Try the next strategy
+      }
+    }
+
+    throw new Error(
+      `Element "${logicalName}" not found. Tried strategies: ${strategies.map((s: Strategy) => s.kind).join(' → ')}.` +
+        `\nLast error: ${String(lastError ?? 'element does not exist')}` +
+        `\nHint: for the RN iOS deep-tree issue, add an iosPredicate / iosClassChain strategy in src/locators.ts.`,
+    );
+  }
+
+  async tap(logicalName: string): Promise<void> {
+    const el = await this.find(logicalName);
+    await el.waitForExist({ timeout: 10000 });
+    await el.waitForDisplayed({ timeout: 10000 });
+    await el.click();
+  }
+
+  async type(logicalName: string, text: string): Promise<void> {
+    const el = await this.find(logicalName);
+    await el.waitForDisplayed({ timeout: 10000 });
+    await el.setValue(text);
+  }
+
+  async scrollUntilVisible(logicalName: string, direction: 'down' | 'up' = 'down'): Promise<void> {
+    // Condition-based scrolling, avoiding fixed counts / sleeps
+    const strategies = strategiesFor(logicalName, this.platform);
+    for (let i = 0; i < 10; i++) {
+      for (const strategy of strategies) {
+        const el = await this.browser.$(this.selectorOf(strategy));
+        if (await el.isDisplayed()) return;
+      }
+      await this.browser.execute('mobile: scroll', [{ direction }]);
+    }
+    throw new Error(`Element "${logicalName}" still not found after scrolling`);
+  }
+
+  async isVisible(logicalName: string): Promise<boolean> {
+    try {
+      const el = await this.find(logicalName);
+      return await el.isDisplayed();
+    } catch {
+      return false;
+    }
+  }
+
+  async getText(logicalName: string): Promise<string> {
+    const el = await this.find(logicalName);
+    await el.waitForDisplayed({ timeout: 10000 });
+    return el.getText();
+  }
+
+  async back(): Promise<void> {
+    await this.browser.back();
+  }
+
+  async screenshot(path: string): Promise<string> {
+    await this.browser.saveScreenshot(path);
+    return path;
+  }
+}

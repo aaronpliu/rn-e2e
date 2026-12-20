@@ -1,0 +1,98 @@
+/**
+ * Core type definitions of the framework.
+ *
+ * Design goal: QA writes scenarios against these simple, platform-independent
+ * concepts and never touches the native Appium / WebdriverIO APIs directly.
+ */
+
+export type Platform = 'ios' | 'android';
+
+/**
+ * App configuration (from config/apps.json): decoupled from devices so multiple
+ * apps are supported. The same app can have different bundle IDs / packages and
+ * install packages on iOS and Android.
+ */
+export interface AppConfig {
+  /** Key in the config file, e.g. "lexue" */
+  key: string;
+  /** Human-readable name */
+  name: string;
+  /** App identifiers per platform (iOS bundleId / Android package) */
+  appId: { ios: string; android: string };
+  /** Install package path per platform (relative to project root); omit to use an already-installed app */
+  appFile?: { ios?: string; android?: string };
+  /** Optional: test backend URL (informational; scenarios may ignore it) */
+  backend?: string;
+  description?: string;
+}
+
+/** Configuration of a logical device (simulator, emulator or real device); contains no app information */
+export interface DeviceConfig {
+  /** Name referenced in scenarios, e.g. "ios-sim" / "android-phone" */
+  name: string;
+  platform: Platform;
+  /** Real device / simulator / cloud device */
+  kind: 'simulator' | 'emulator' | 'device' | 'cloud';
+  /** Native capabilities passed to the engine (advanced; QA does not need to touch this) */
+  capabilities?: Record<string, unknown>;
+}
+
+/** Runtime pair: one device + one app */
+export interface DeviceAppPair {
+  device: DeviceConfig;
+  app: AppConfig;
+}
+
+/**
+ * Engine interface: every automation backend (Appium / Maestro / agent-device ...)
+ * must implement it.
+ *
+ * This is the only adaptation point in the framework. Adding a new framework means
+ * adding one file that implements this interface and registering it; scenario
+ * files never change.
+ */
+export interface Engine {
+  readonly name: string;
+
+  /** Start a session; which app to install/open is determined by the app + device pair */
+  start(pair: DeviceAppPair): Promise<void>;
+  /** End the session */
+  stop(): Promise<void>;
+
+  /** Open the app (bring it back from background / cold start) */
+  openApp(): Promise<void>;
+  /** Tap a logical element */
+  tap(logicalName: string): Promise<void>;
+  /** Type text */
+  type(logicalName: string, text: string): Promise<void>;
+  /** Scroll until an element is visible */
+  scrollUntilVisible(logicalName: string, direction?: 'down' | 'up'): Promise<void>;
+  /** Check whether an element is visible (query only, no assertion) */
+  isVisible(logicalName: string): Promise<boolean>;
+  /** Read an element's text value (for assertions) */
+  getText(logicalName: string): Promise<string>;
+  /** Press back */
+  back(): Promise<void>;
+
+  /** Save a screenshot to the given path and return the path */
+  screenshot(path: string): Promise<string>;
+}
+
+/** Result of a single step, used in reports */
+export interface StepResult {
+  name: string;
+  status: 'passed' | 'failed';
+  durationMs: number;
+  error?: string;
+  screenshot?: string;
+}
+
+/** Result of a scenario execution */
+export interface ScenarioResult {
+  name: string;
+  device: string;
+  engine: string;
+  status: 'passed' | 'failed';
+  durationMs: number;
+  steps: StepResult[];
+}
