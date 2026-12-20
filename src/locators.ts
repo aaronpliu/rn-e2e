@@ -30,6 +30,8 @@ export interface Locator {
 export type Strategy =
   /** Preferred: RN testID → Android resource-id / iOS accessibility id */
   | { kind: 'testId'; value: string }
+  /** Android resource-id discovered from the live UI tree (e.g. com.app:id/login_btn) */
+  | { kind: 'resourceId'; value: string }
   /** iOS-only: predicate string, can bypass hierarchy depth limits */
   | { kind: 'iosPredicate'; value: string }
   /** iOS-only: class chain, locates by class path */
@@ -175,6 +177,7 @@ export function strategiesFor(logicalName: string, platform: Platform): Strategy
   }
   return locator.strategies.filter((s) => {
     if (s.kind === 'iosPredicate' || s.kind === 'iosClassChain') return platform === 'ios';
+    if (s.kind === 'resourceId') return platform === 'android';
     return true;
   });
 }
@@ -188,6 +191,9 @@ export function toWdioSelector(
     case 'testId':
       // WebdriverIO's ~ prefix = accessibility id (iOS) / resource-id (Android)
       return { selector: '~', value: strategy.value };
+    case 'resourceId':
+      // Android resource-id (e.g. com.app:id/login_btn) — discovered from the live tree
+      return { selector: 'id', value: strategy.value };
     case 'text':
       // Cross-platform substring match on visible text (contains), which matches QA intuition
       // better than exact match. Note: xpath is slow — use only after testID / content-desc fallbacks.

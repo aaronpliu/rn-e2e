@@ -42,8 +42,10 @@ Use the **scenario-author** skill at `.claude/skills/scenario-author/SKILL.md`
 (mirror: `scenario-author.skill.md` in project root). A QA describes a flow in plain
 language (any language); the agent maps words to logical names via `description` +
 `aliases` in `src/locators.ts` and writes a `scenarios/<app>/<feature>/*.spec.ts` using
-only DSL verbs. If a step has no matching logical element, the agent stops and proposes
-a registry entry instead of inventing a selector. NL specs live in feature folders as
+only DSL verbs. If a step has no matching logical element, the agent runs
+`npm run discover -- --platform <ios|android> --match "<step>"` to auto-discover the
+element's real properties from the live device and auto-generates the registry entry —
+no human property lookup and no invented selectors. NL specs live in feature folders as
 `*.nl.md`; their generated counterparts are `*-generated.spec.ts`. Run
 `npm run gen:scenarios` to check every NL spec has a generated file, and `npm run list`
 to see scenarios grouped by feature. CI runs only generated `.spec.ts` with zero LLM calls.

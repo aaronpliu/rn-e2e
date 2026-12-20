@@ -60,6 +60,42 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (command === 'discover') {
+    // Discover live UI elements and their properties from a real device.
+    //   npm run discover -- --platform android [--device android-phone] [--match "login button"]
+    const platform = (arg('platform', 'android') as string).toLowerCase() as 'android' | 'ios';
+    const query = arg('match');
+    const deviceName = arg('device', platform === 'ios' ? 'ios-phone' : 'android-phone')!;
+    const appKey = arg('app', 'lexue')!;
+    const serial = arg('serial', process.env.ANDROID_SERIAL);
+    const device = devices[deviceName];
+    const app = apps[appKey];
+    if (!device || device.platform !== platform) {
+      console.error(`Device "${deviceName}" not found or platform mismatch (need ${platform}).`);
+      process.exitCode = 2;
+      return;
+    }
+    let elements;
+    if (platform === 'android') {
+      // --serial sets the real ADB serial; otherwise ADB auto-detects the connected device
+      const { discoverAndroid } = await import('./discovery.js');
+      elements = discoverAndroid(serial);
+    } else {
+      if (!app) {
+        console.error(`App "${appKey}" not found for iOS discovery.`);
+        process.exitCode = 2;
+        return;
+      }
+      const { discoverIos } = await import('./discovery.js');
+      elements = await discoverIos(device, app);
+    }
+    const { matchElements, formatElements } = await import('./discovery.js');
+    const shown = query ? matchElements(elements, query) : elements;
+    console.log(`Discovered ${elements.length} elements${query ? `, ${shown.length} match "${query}"` : ''}:\n`);
+    console.log(formatElements(shown));
+    return;
+  }
+
   if (command === 'list') {
     const all = getScenarios();
     const byFeature = new Map<string, string[]>();

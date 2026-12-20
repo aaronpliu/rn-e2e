@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Natural-language scenario authoring: `scenario-author` skill plus `aliases` in the locator registry; QA can describe flows in plain language and the agent generates deterministic `.spec.ts` files. NL specs (`*.nl.md`) with generated counterparts (`*-generated.spec.ts`) and a `gen:scenarios` drift check were added.
 - Feature-based scenario organization: recursive discovery of `scenarios/<app>/<feature>/*.spec.ts`, feature auto-derived from folder path, scenario `tags`, `--feature` / `--tag` filters, and a `npm run list` command that groups scenarios by feature.
+- Element auto-discovery: `npm run discover` dumps the live UI tree (Android via ADB, iOS via Appium), extracts all element properties (resource-id / testID / text / content-desc / accessibility-id / bounds / clickable) and suggests locator strategies; `--match` filters by natural language so the scenario-author skill can auto-generate registry entries without manual property lookup. Added a `resourceId` locator strategy.
 
 ## [0.1.0] - 2026-12-20
 

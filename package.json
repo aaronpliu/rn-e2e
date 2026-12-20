@@ -15,7 +15,8 @@
     "release:minor": "node scripts/bump-version.mjs minor",
     "release:major": "node scripts/bump-version.mjs major",
     "gen:scenarios": "node scripts/gen-scenarios.mjs",
-    "list": "tsx src/cli.ts list"
+    "list": "tsx src/cli.ts list",
+    "discover": "tsx src/cli.ts discover --platform android"
   },
   "dependencies": {
     "webdriverio": "^9.12.0"
