@@ -26,7 +26,8 @@ The AI authors the test once; CI runs only plain TypeScript with **no LLM in the
    never invent a selector inline.
 4. Every action should be followed by a `see` assertion where a logical element exists
    (Shopify pattern: action = assertion).
-5. Bind the scenario to an app with `{ app: '<key>' }` matching `config/apps.json`.
+5. Bind the scenario to an app with `{ app: '<key>' }` matching `config/apps.json`
+   and add `tags` (e.g. `['smoke', 'login']`) for `--tag` filtering.
 6. Comments and scenario names in English; Chinese strings only as app UI test data.
 
 ## Procedure
@@ -35,21 +36,26 @@ The AI authors the test once; CI runs only plain TypeScript with **no LLM in the
 2. Break the user's request into ordered steps.
 3. For each step, find the logical element whose `description` or `aliases` best matches
    the user's words (case-insensitive; match any language).
-4. Write `scenarios/<name>.spec.ts` using the template below.
-5. Run `npm run typecheck`. If it fails, fix and re-run before reporting done.
-6. Show the user the generated file and explain any assumptions. Do not commit unless asked.
+4. Write the scenario using the template below.
+5. Place the file in a feature folder: `scenarios/<app>/<feature>/<name>.spec.ts`
+   (e.g. `scenarios/lexue/login/`, `scenarios/lexue/learning/`). The CLI derives the
+   feature from the folder path automatically; do NOT repeat it in the scenario options.
+   Import path from `scenarios/<app>/<feature>/` is `../../../src/scenario.js`.
+6. Run `npm run typecheck` and `npm run list`. If typecheck fails, fix and re-run before reporting done.
+7. Show the user the generated file and explain any assumptions. Do not commit unless asked.
 
 ## Template
 
 ```ts
-import { scenario } from '../src/scenario.js';
+// scenarios/<app>/<feature>/<name>.spec.ts
+import { scenario } from '../../../src/scenario.js';
 
 scenario('<English scenario name>', async (t) => {
   // 1. <business step in English>
   await t.tap('<logicalName>');
   await t.see('<logicalName>');
   // 2. ...
-}, { app: '<app key>' });
+}, { app: '<app key>', tags: ['<tag1>', '<tag2>'] });
 ```
 
 ## If the user provided a `.nl.md` spec
@@ -57,8 +63,8 @@ scenario('<English scenario name>', async (t) => {
 A natural-language spec lives next to its generated scenario, e.g.:
 
 ```
-scenarios/login.nl.md   ← human-maintained, plain language
-scenarios/login.spec.ts ← generated from it, committed, run by CI
+scenarios/<app>/<feature>/login.nl.md               ← human-maintained, plain language
+scenarios/<app>/<feature>/login-generated.spec.ts  ← generated from it, committed, run by CI
 ```
 
 When asked to `npm run gen:scenarios` (or "sync the NL specs"), read every `*.nl.md`

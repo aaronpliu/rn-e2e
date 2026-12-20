@@ -14,7 +14,8 @@
     "release:patch": "node scripts/bump-version.mjs patch",
     "release:minor": "node scripts/bump-version.mjs minor",
     "release:major": "node scripts/bump-version.mjs major",
-    "gen:scenarios": "node scripts/gen-scenarios.mjs"
+    "gen:scenarios": "node scripts/gen-scenarios.mjs",
+    "list": "tsx src/cli.ts list"
   },
   "dependencies": {
     "webdriverio": "^9.12.0"

@@ -5,6 +5,8 @@
 > skill from this file and is what CI runs (zero LLM calls).
 
 App: lexue
+Feature: lexue/login (derived from folder)
+Tags: smoke, login
 
 ## Steps
 

@@ -3,10 +3,10 @@
  *   npx tsx src/cli.ts run --app lexue --device android-phone --engine appium
  *   npx tsx src/cli.ts doctor
  */
-import { mkdirSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, readdirSync, statSync } from 'node:fs';
+import { relative, resolve, sep } from 'node:path';
 import { loadApps, loadDevices } from '../config/index.js';
-import { getScenarios, runScenario } from './scenario.js';
+import { applyFeatureToLastRegistered, getScenarios, runScenario } from './scenario.js';
 import { createEngine, engines } from './engines/Engine.js';
 import { writeHtml, writeJUnit } from './report.js';
 import type { ScenarioResult } from './types.js';
@@ -14,11 +14,31 @@ import type { ScenarioResult } from './types.js';
 const apps = loadApps();
 const devices = loadDevices();
 
-// Auto-load every .spec.ts under scenarios/ (new scenarios need no CLI change)
+/** Recursively collect .spec.ts files under scenarios/<feature>/... */
+function collectSpecFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const full = resolve(dir, entry);
+    if (statSync(full).isDirectory()) {
+      out.push(...collectSpecFiles(full));
+    } else if (entry.endsWith('.spec.ts')) {
+      out.push(full);
+    }
+  }
+  return out.sort();
+}
+
+// Auto-load every .spec.ts recursively; derive the feature from the folder path.
 const scenarioDir = resolve(process.cwd(), 'scenarios');
-const specFiles = readdirSync(scenarioDir).filter((f) => f.endsWith('.spec.ts'));
+const specFiles = collectSpecFiles(scenarioDir);
 for (const file of specFiles) {
-  await import(resolve(scenarioDir, file));
+  const rel = relative(scenarioDir, file);
+  const parts = rel.split(sep);
+  parts.pop(); // drop the filename
+  const feature = parts.join('/') || 'general';
+  const before = getScenarios().length;
+  await import(file);
+  applyFeatureToLastRegistered(before, feature);
 }
 
 function arg(name: string, fallback?: string): string | undefined {
@@ -40,8 +60,24 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (command === 'list') {
+    const all = getScenarios();
+    const byFeature = new Map<string, string[]>();
+    for (const s of all) {
+      const f = s.feature ?? 'general';
+      if (!byFeature.has(f)) byFeature.set(f, []);
+      byFeature.get(f)!.push(`${s.name}${s.tags?.length ? ` [${s.tags.join(',')}]` : ''}${s.app ? ` (app:${s.app})` : ''}`);
+    }
+    console.log(`Scenarios (${all.length}) by feature:`);
+    for (const [feature, names] of [...byFeature.entries()].sort()) {
+      console.log(`\n  ${feature}/`);
+      for (const n of names) console.log(`    - ${n}`);
+    }
+    return;
+  }
+
   if (command !== 'run') {
-    console.error(`Unknown command ${command}. Available: run / doctor`);
+    console.error(`Unknown command ${command}. Available: run / list / doctor`);
     process.exitCode = 2;
     return;
   }
@@ -49,6 +85,8 @@ async function main(): Promise<void> {
   const appKey = arg('app')!;
   const deviceName = arg('device', 'ios-sim')!;
   const engineName = arg('engine', 'appium')!;
+  const featureFilter = arg('feature');
+  const tagFilter = arg('tag');
   const app = appKey ? apps[appKey] : undefined;
   const device = devices[deviceName];
   if (!appKey) {
@@ -71,16 +109,21 @@ async function main(): Promise<void> {
   mkdirSync(artifactDir, { recursive: true });
 
   const results: ScenarioResult[] = [];
-  // Only run scenarios belonging to this app (scenarios without `app` are generic and always run)
-  const scenarioDefs = getScenarios().filter((s) => !s.app || s.app === appKey);
+  // Filter by app, feature folder, and tag
+  const scenarioDefs = getScenarios().filter((s) => {
+    if (s.app && s.app !== appKey) return false;
+    if (featureFilter && s.feature !== featureFilter) return false;
+    if (tagFilter && !(s.tags ?? []).includes(tagFilter)) return false;
+    return true;
+  });
   if (scenarioDefs.length === 0) {
-    console.warn(`No scenario matches app "${appKey}" (a scenario needs app: '${appKey}' or no app field)`);
+    console.warn(`No scenario matches the filters (app=${appKey}${featureFilter ? `, feature=${featureFilter}` : ''}${tagFilter ? `, tag=${tagFilter}` : ''}).`);
   }
 
   for (const def of scenarioDefs) {
     const engine = createEngine(def.engine ?? engineName);
     const start = Date.now();
-    console.log(`\n▶ ${def.name} [${app.name} / ${engine.name} / ${device.name}]`);
+    console.log(`\n▶ ${def.feature ? `[${def.feature}] ` : ''}${def.name} [${app.name} / ${engine.name} / ${device.name}]`);
     try {
       await engine.start({ device, app });
       const steps = await runScenario(def, engine, artifactDir);

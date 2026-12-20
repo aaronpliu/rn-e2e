@@ -7,24 +7,35 @@
  * This script lists NL specs and checks that each has a generated counterpart,
  * so drift is caught early (CI runs only the generated .spec.ts, with zero LLM calls).
  */
-import { readdirSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readdirSync, existsSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const scenarioDir = resolve(root, 'scenarios');
-const nlSpecs = readdirSync(scenarioDir).filter((f) => f.endsWith('.nl.md'));
+
+/** Recursively collect *.nl.md files under scenarios/<feature>/ */
+function collectNlSpecs(dir) {
+  const out = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) out.push(...collectNlSpecs(full));
+    else if (entry.endsWith('.nl.md')) out.push(full);
+  }
+  return out.sort();
+}
+
+const nlSpecs = collectNlSpecs(scenarioDir);
 
 if (nlSpecs.length === 0) {
-  console.log('No *.nl.md specs found. Write a natural-language spec in scenarios/ first.');
+  console.log('No *.nl.md specs found. Write a natural-language spec in scenarios/<feature>/ first.');
   process.exit(0);
 }
 
 let missing = 0;
 for (const nl of nlSpecs) {
   const generated = nl.replace(/\.nl\.md$/, '-generated.spec.ts');
-  const path = resolve(scenarioDir, generated);
-  const ok = existsSync(path);
-  console.log(`${ok ? '✓' : '✗'} ${nl} → ${generated}`);
+  const ok = existsSync(generated);
+  console.log(`${ok ? '✓' : '✗'} ${relative(root, nl)} → ${relative(root, generated)}`);
   if (!ok) missing++;
 }
 

@@ -13,7 +13,9 @@ multiple apps and devices (real devices, simulators, cloud).
 1. **No app is hardcoded in source.** Apps live in `config/apps.json`, devices in
    `config/devices.json`. Adding an app/device = editing JSON only.
 2. **Scenarios stay in business language.** No Appium API, selectors, or XPath in
-   `scenarios/*.spec.ts`. QA writes `t.tap('loginButton')`, not driver calls.
+   `scenarios/**/*.spec.ts`. QA writes `t.tap('loginButton')`, not driver calls.
+   Scenarios live in feature folders `scenarios/<app>/<feature>/`; the CLI derives the
+   feature from the folder path. Use `--feature` and `--tag` to filter runs.
 3. **Locators are centralized** in `src/locators.ts` with multi-strategy fallback
    (testID → iOS predicate / class chain → text). Change one place, all scenarios benefit.
 4. **Engines implement `Engine`** (`src/types.ts`). Register a new engine in
@@ -39,12 +41,12 @@ multiple apps and devices (real devices, simulators, cloud).
 Use the **scenario-author** skill at `.claude/skills/scenario-author/SKILL.md`
 (mirror: `scenario-author.skill.md` in project root). A QA describes a flow in plain
 language (any language); the agent maps words to logical names via `description` +
-`aliases` in `src/locators.ts` and writes a `scenarios/*.spec.ts` using only DSL verbs.
-If a step has no matching logical element, the agent stops and proposes a registry
-entry instead of inventing a selector. NL specs live in `scenarios/*.nl.md`; their
-generated counterparts are `*-generated.spec.ts`. Run `npm run gen:scenarios` to
-check every NL spec has a generated file. CI runs only generated `.spec.ts` with
-zero LLM calls.
+`aliases` in `src/locators.ts` and writes a `scenarios/<app>/<feature>/*.spec.ts` using
+only DSL verbs. If a step has no matching logical element, the agent stops and proposes
+a registry entry instead of inventing a selector. NL specs live in feature folders as
+`*.nl.md`; their generated counterparts are `*-generated.spec.ts`. Run
+`npm run gen:scenarios` to check every NL spec has a generated file, and `npm run list`
+to see scenarios grouped by feature. CI runs only generated `.spec.ts` with zero LLM calls.
 
 ## Releases
 

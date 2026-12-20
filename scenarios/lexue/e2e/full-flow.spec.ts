@@ -13,7 +13,7 @@
  * NOTE: Chinese strings in this file are the app's actual UI text (test data) and are
  * intentionally kept in Chinese.
  */
-import { scenario } from '../src/scenario.js';
+import { scenario } from '../../../src/scenario.js';
 
 scenario(
   'Lexue - student login and open Chinese task',
@@ -33,5 +33,5 @@ scenario(
     await t.tap('firstTask');              // Open "大青树下的小学"
     await t.see('taskTitle');              // Assert the task detail title is visible
   },
-  { app: 'lexue' }, // ← binds to the "lexue" key in apps.json; switching apps only needs this change
+  { app: 'lexue', tags: ['e2e', 'regression'] }, // binds to the "lexue" key in apps.json
 );

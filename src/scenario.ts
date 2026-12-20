@@ -28,13 +28,24 @@ export interface TestContext {
   back(): Promise<void>;
 }
 
-export interface ScenarioDefinition {
-  name: string;
+export interface ScenarioOptions {
   /** Engine to use, default "appium". Can switch to maestro / agentDevice etc. */
   engine?: string;
   /** Which app this scenario belongs to (key in config/apps.json); omit to run against all apps */
   app?: string;
+  /** Feature group, e.g. "login" or "learning/chinese". Auto-derived from the folder if omitted. */
+  feature?: string;
+  /** Tags for filtering, e.g. ["smoke", "regression"] */
+  tags?: string[];
+}
+
+export interface ScenarioDefinition {
+  name: string;
   fn: (t: TestContext) => Promise<void>;
+  engine?: string;
+  app?: string;
+  feature?: string;
+  tags?: string[];
 }
 
 const scenarios: ScenarioDefinition[] = [];
@@ -43,13 +54,31 @@ const scenarios: ScenarioDefinition[] = [];
 export function scenario(
   name: string,
   fn: (t: TestContext) => Promise<void>,
-  options: { engine?: string; app?: string } = {},
+  options: ScenarioOptions = {},
 ): void {
-  scenarios.push({ name, fn, engine: options.engine, app: options.app });
+  scenarios.push({
+    name,
+    fn,
+    engine: options.engine,
+    app: options.app,
+    feature: options.feature,
+    tags: options.tags,
+  });
 }
 
 export function getScenarios(): ScenarioDefinition[] {
   return scenarios;
+}
+
+/**
+ * Assign a feature to scenarios registered by a specific spec file import.
+ * The CLI derives the feature from the file's folder path and calls this right
+ * after importing each file, so QA does not need to repeat `feature` in every scenario.
+ */
+export function applyFeatureToLastRegistered(beforeCount: number, feature: string): void {
+  for (let i = beforeCount; i < scenarios.length; i++) {
+    if (!scenarios[i].feature) scenarios[i].feature = feature;
+  }
 }
 
 /** Run a single scenario and return per-step results (including screenshot evidence) */
