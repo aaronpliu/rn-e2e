@@ -11,6 +11,14 @@
 import { defineLocators } from '../types.ts';
 
 export default defineLocators({
+  arenaTab: {
+    description: 'Bottom navigation "Arena / Ranked" tab',
+    aliases: ['arena tab', 'ranked tab', '排位赛', '排位', '天梯'],
+    strategies: [
+      { kind: 'resourceId', value: 'student-tab-arena' },
+      { kind: 'accessibilityLabel', value: ', 排位赛' },
+    ],
+  },
   arenaTitle: {
     description: 'Title of the ranked-match page',
     aliases: ['arena title', 'ranked title', '排位赛', '排位'],
@@ -40,6 +48,21 @@ export default defineLocators({
     strategies: [
       { kind: 'accessibilityLabel', value: '开始 数学 1v1 对战' },
       { kind: 'text', value: '数学 · 1v1 对战' },
+    ],
+  },
+  matchingStatus: {
+    description: 'Matching-in-progress status on the match screen',
+    aliases: ['matching', 'matching status', '匹配中', '寻找对手'],
+    strategies: [
+      { kind: 'text', value: '匹配中' },
+    ],
+  },
+  cancelMatchButton: {
+    description: 'Cancel match button on the match screen',
+    aliases: ['cancel match', '取消匹配'],
+    strategies: [
+      { kind: 'resourceId', value: 'arena-match-button-1' },
+      { kind: 'accessibilityLabel', value: '取消匹配' },
     ],
   },
 });

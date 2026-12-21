@@ -9,9 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `locator-author` skill: QA describes a screen in plain language; the agent uses live discovery to generate `src/locators/pages/<page>.ts` automatically. Page files are auto-loaded (no index edit), `npm run locators` lists all elements by page.
+- Example NL→script flow: `scenarios/lexue/arena/lexue-arena.nl.md` and its generated `lexue-arena-generated.spec.ts` demonstrate defining a scenario in plain language and converting it to a deterministic test.
 
 ### Changed
 - Locators are now organized per page in `src/locators/pages/*.ts`, auto-merged by `src/locators/index.ts` with duplicate-name detection. `src/locators.ts` remains as a re-export shim so all existing imports keep working. Add a new page file and register it in the index when covering a new screen.
+- `find()` now polls while the target screen renders, removing the race where a tap immediately after navigation could not find elements yet.
 
 ### Added
 - Natural-language scenario authoring: `scenario-author` skill plus `aliases` in the locator registry; QA can describe flows in plain language and the agent generates deterministic `.spec.ts` files. NL specs (`*.nl.md`) with generated counterparts (`*-generated.spec.ts`) and a `gen:scenarios` drift check were added.

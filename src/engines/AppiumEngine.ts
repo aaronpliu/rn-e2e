@@ -92,20 +92,28 @@ export class AppiumEngine implements Engine {
     return `${selector}=${value}`;
   }
 
-  /** Multi-strategy fallback: try in order until an element is found */
+  /**
+   * Multi-strategy fallback with short polling: try strategies in order, and repeat
+   * the whole cycle while the target screen is still rendering after a navigation.
+   * Without this, a tap immediately after a screen transition races the render.
+   */
   private async find(logicalName: string): Promise<WebdriverIO.Element> {
     const strategies = strategiesFor(logicalName, this.platform);
     let lastError: unknown;
 
-    for (const strategy of strategies) {
-      try {
-        // WebdriverIO 9: $ returns ChainablePromiseElement; await resolves it to an Element
-        const el = await this.browser.$(this.selectorOf(strategy));
-        if (await el.isExisting()) return el as unknown as WebdriverIO.Element;
-      } catch (error) {
-        lastError = error;
-        // Try the next strategy
+    for (let attempt = 0; attempt < 10; attempt++) {
+      for (const strategy of strategies) {
+        try {
+          // WebdriverIO 9: $ returns ChainablePromiseElement; await resolves it to an Element
+          const el = await this.browser.$(this.selectorOf(strategy));
+          if (await el.isExisting()) return el as unknown as WebdriverIO.Element;
+        } catch (error) {
+          lastError = error;
+          // Try the next strategy
+        }
       }
+      // Not present yet — the screen may still be rendering; wait briefly and retry.
+      await new Promise((r) => setTimeout(r, 300));
     }
 
     throw new Error(
@@ -142,17 +150,13 @@ export class AppiumEngine implements Engine {
   }
 
   async isVisible(logicalName: string): Promise<boolean> {
-    // Poll briefly: after a navigation/tap the target screen may still be rendering.
-    for (let i = 0; i < 10; i++) {
-      try {
-        const el = await this.find(logicalName);
-        if (await el.isDisplayed()) return true;
-      } catch {
-        // not yet present — retry
-      }
-      await new Promise((r) => setTimeout(r, 500));
+    // find() already polls while the screen renders; just verify display state.
+    try {
+      const el = await this.find(logicalName);
+      return await el.isDisplayed();
+    } catch {
+      return false;
     }
-    return false;
   }
 
   async getText(logicalName: string): Promise<string> {
