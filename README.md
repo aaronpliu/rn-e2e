@@ -97,6 +97,41 @@ registered elements grouped by page.
 
 **Strategies are tried in order**; the first one that finds the element wins. This is the seed of multi-engine fallback: no dependency on a single capability.
 
+#### How a test case resolves a locator (the code path)
+
+A scenario contains **only a logical name**, never a real selector. At runtime:
+
+```
+scenario: t.tap('chineseArenaButton')
+  → src/scenario.ts        engine.tap('chineseArenaButton')
+  → src/engines/AppiumEngine.ts  find(): strategiesFor(name, platform)
+  → src/locators/index.ts  registry[name]  (merged from all pages/*.ts at startup)
+  → src/locators/pages/arena.ts  actual strategies
+  → toWdioSelector()       WebdriverIO selector → device
+```
+
+Notes:
+- `src/locators/index.ts` auto-loads every `src/locators/pages/*.ts` and merges them into `registry`.
+- `strategiesFor()` filters out iOS-only strategies on Android and vice versa, then `find()` tries each strategy in order (with short polling for screens still rendering).
+- Because of this indirection, changing a locator (e.g. after adding RN testIDs) needs **only a page-file edit** — no scenario or engine changes.
+- `npm run locators` prints every logical name grouped by page with its strategy kinds.
+
+#### Duplicate logical names
+
+A logical name must be **unique across all pages** — it is a global key. If two page files define the same name, the framework **fails fast at load time** with a clear error (before any test runs):
+
+```
+Error: Duplicate locator "arenaTitle" (in zz-duplicate-test.ts, already defined in arena).
+Logical names must be unique across all pages.
+```
+
+How to handle it:
+- **Same logical element in both files?** Keep it in one page file only and delete the other.
+- **Actually two different elements that happen to share a word?** Give them distinct names, e.g. `loginButton` vs `submitOrderButton`, and update the affected scenarios.
+- **Same UI element used across pages?** Keep one definition and reference that logical name from all scenarios (do not duplicate it).
+
+The AI authoring skills check `npm run locators` before adding a name and will reuse an existing one or ask you to choose a different name.
+
 ### 4.2 Write scenarios (`scenarios/*.spec.ts`)
 
 ```ts

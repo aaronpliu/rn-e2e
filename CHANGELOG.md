@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `locator-author` skill: QA describes a screen in plain language; the agent uses live discovery to generate `src/locators/pages/<page>.ts` automatically. Page files are auto-loaded (no index edit), `npm run locators` lists all elements by page.
+- README now documents the full locator resolution path (scenario → engine → registry → page file → selector) and duplicate-name handling.
 - Example NL→script flow: `scenarios/lexue/arena/lexue-arena.nl.md` and its generated `lexue-arena-generated.spec.ts` demonstrate defining a scenario in plain language and converting it to a deterministic test.
 
 ### Changed
