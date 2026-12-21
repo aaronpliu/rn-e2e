@@ -8,7 +8,7 @@ A mobile UI automation skeleton built for **human QA**: QA writes business scena
 
 1. **QA writes business language only**: no Appium API, no selectors, no XPath in scenarios.
 2. **Every action carries an assertion**: following Shopify's pattern — action = assertion (see `src/scenario.ts`) — flakiness is reduced at the source.
-3. **Locators managed centrally**: every element is registered once in `src/locators.ts`; when Appium cannot find it, changing strategy happens in one place.
+3. **Locators managed by page**: every element is registered once in a page file under `src/locators/pages/` (auto-merged by `src/locators/index.ts`); changing strategy happens in one place.
 4. **Pluggable engines**: the `Engine` interface (`src/types.ts`) is the only adaptation point. Switching frameworks never changes scenarios.
 5. **Evidence first**: automatic screenshots on failure; reports in both JUnit (for CI) and HTML (for QA).
 
@@ -32,7 +32,11 @@ rn-e2e/
 │   └── examples/                   ← generic example scenarios
 ├── src/
 │   ├── types.ts              ← core types + engine interface
-│   ├── locators.ts           ← element registry (QA-maintained)
+│   ├── locators/             ← element registry, one file per page (QA-maintained)
+│   │   ├── pages/*.ts        ← login.ts / home.ts / course.ts / profile.ts ...
+│   │   ├── index.ts          ← auto-merges pages, detects duplicate names
+│   │   └── types.ts          ← locator types + selector conversion
+│   ├── locators.ts           ← re-export shim (existing imports keep working)
 │   ├── scenario.ts           ← scenario DSL (auto-assert per step)
 │   ├── report.ts             ← JUnit + HTML reports
 │   ├── cli.ts                ← CLI entry point
@@ -62,18 +66,31 @@ npm run test:ios -- --app lexue      # or npm run test:android -- --app lexue
 
 ## 4. QA daily workflow (only 2 files to edit)
 
-### 4.1 Register elements (`src/locators.ts`)
+### 4.1 Register elements (`src/locators/pages/<page>.ts`)
+
+Each page has its own file (e.g. `login.ts`, `home.ts`, `course.ts`). Elements from all
+page files are auto-merged by `src/locators/index.ts`; **logical names must be unique
+across all pages** (duplicates throw at load time).
 
 ```ts
-loginButton: {
-  description: 'Login button',
-  strategies: [
-    { kind: 'testId', value: 'login.submit' },                  // preferred: RN testID
-    { kind: 'iosPredicate', value: 'label == "Login"' },        // iOS deep-tree fallback
-    { kind: 'text', value: 'Login' },                           // last resort
-  ],
-},
+// src/locators/pages/login.ts
+import { defineLocators } from '../types.ts';
+
+export default defineLocators({
+  loginButton: {
+    description: 'Login button',
+    aliases: ['login', 'sign in', '登录'],
+    strategies: [
+      { kind: 'testId', value: 'login.submit' },                  // preferred: RN testID
+      { kind: 'iosPredicate', value: 'label == "Login"' },        // iOS deep-tree fallback
+      { kind: 'text', value: 'Login' },                           // last resort
+    ],
+  },
+});
 ```
+
+To cover a new screen: create `src/locators/pages/<new-page>.ts` and register it in the
+`pageFiles` map in `src/locators/index.ts`.
 
 **Strategies are tried in order**; the first one that finds the element wins. This is the seed of multi-engine fallback: no dependency on a single capability.
 
@@ -98,7 +115,7 @@ the flow in plain language (any language):
 
 > "Log in as a student, verify the greeting, open the Chinese subject, open the first task, verify the title."
 
-The agent reads `AGENTS.md`, `src/locators.ts` (each element has `description` + `aliases`)
+The agent reads `AGENTS.md`, `src/locators/pages/*.ts` (each element has `description` + `aliases`)
 and existing scenarios, then writes a `scenarios/*.spec.ts` using only DSL verbs.
 If a step has no matching logical element, the agent stops and proposes a new registry
 entry instead of inventing a selector — so the output stays reviewable by a human.
@@ -296,7 +313,7 @@ No Computer Use needed to drive the desktop emulator — Appium drives the real 
 Student login → select Chinese subject → open a concrete task
 ```
 
-Elements are defined in `src/locators.ts` with **dual strategies**:
+Elements are defined in `src/locators/pages/*.ts` with **dual strategies**:
 
 ```ts
 studentRoleButton: {

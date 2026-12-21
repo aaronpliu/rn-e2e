@@ -16,7 +16,7 @@ multiple apps and devices (real devices, simulators, cloud).
    `scenarios/**/*.spec.ts`. QA writes `t.tap('loginButton')`, not driver calls.
    Scenarios live in feature folders `scenarios/<app>/<feature>/`; the CLI derives the
    feature from the folder path. Use `--feature` and `--tag` to filter runs.
-3. **Locators are centralized** in `src/locators.ts` with multi-strategy fallback
+3. **Locators are centralized** in `src/locators/pages/*.ts` (one file per page, auto-merged by `src/locators/index.ts`) with multi-strategy fallback
    (testID → iOS predicate / class chain → text). Change one place, all scenarios benefit.
 4. **Engines implement `Engine`** (`src/types.ts`). Register a new engine in
    `src/engines/Engine.ts`; scenario files never change.
@@ -41,7 +41,7 @@ multiple apps and devices (real devices, simulators, cloud).
 Use the **scenario-author** skill at `.claude/skills/scenario-author/SKILL.md`
 (mirror: `scenario-author.skill.md` in project root). A QA describes a flow in plain
 language (any language); the agent maps words to logical names via `description` +
-`aliases` in `src/locators.ts` and writes a `scenarios/<app>/<feature>/*.spec.ts` using
+`aliases` in `src/locators/pages/*.ts` and writes a `scenarios/<app>/<feature>/*.spec.ts` using
 only DSL verbs. If a step has no matching logical element, the agent runs
 `npm run discover -- --platform <ios|android> --match "<step>"` to auto-discover the
 element's real properties from the live device and auto-generates the registry entry —
