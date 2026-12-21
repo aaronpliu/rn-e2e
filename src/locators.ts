@@ -9,7 +9,7 @@
  *      benefits every scenario — no test script changes needed.
  */
 
-import type { Platform } from './types.js';
+import type { Platform } from './types.ts';
 
 /**
  * Locator strategy for one logical element.

@@ -17,7 +17,7 @@
  * On failure a screenshot is saved automatically so QA can review the evidence.
  */
 
-import type { Engine, StepResult } from './types.js';
+import type { Engine, StepResult } from './types.ts';
 
 export interface TestContext {
   tap(logicalName: string): Promise<void>;

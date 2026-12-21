@@ -6,7 +6,7 @@
  *
  * These are generic scenarios (no `app` field), so they run against any app.
  */
-import { scenario } from '../../src/scenario.js';
+import { scenario } from '../../src/scenario.ts';
 
 scenario('Login - success', async (t) => {
   await t.tap('settingsButton');

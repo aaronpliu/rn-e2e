@@ -5,11 +5,11 @@
  */
 import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
-import { loadApps, loadDevices } from '../config/index.js';
-import { applyFeatureToLastRegistered, getScenarios, runScenario } from './scenario.js';
-import { createEngine, engines } from './engines/Engine.js';
-import { writeHtml, writeJUnit } from './report.js';
-import type { ScenarioResult } from './types.js';
+import { loadApps, loadDevices } from '../config/index.ts';
+import { applyFeatureToLastRegistered, getScenarios, runScenario } from './scenario.ts';
+import { createEngine, engines } from './engines/Engine.ts';
+import { writeHtml, writeJUnit } from './report.ts';
+import type { ScenarioResult } from './types.ts';
 
 const apps = loadApps();
 const devices = loadDevices();

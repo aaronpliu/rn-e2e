@@ -5,7 +5,7 @@
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { AppConfig, DeviceConfig } from '../src/types.js';
+import type { AppConfig, DeviceConfig } from '../src/types.ts';
 
 function loadJson<T>(file: string): T {
   const path = resolve(process.cwd(), 'config', file);

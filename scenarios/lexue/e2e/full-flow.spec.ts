@@ -13,7 +13,7 @@
  * NOTE: Chinese strings in this file are the app's actual UI text (test data) and are
  * intentionally kept in Chinese.
  */
-import { scenario } from '../../../src/scenario.js';
+import { scenario } from '../../../src/scenario.ts';
 
 scenario(
   'Lexue - student login and open Chinese task',

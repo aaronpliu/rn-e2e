@@ -2,7 +2,7 @@
  * Report output: JUnit XML (for CI) + human-readable HTML (for QA).
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
-import type { ScenarioResult } from './types.js';
+import type { ScenarioResult } from './types.ts';
 
 function escapeXml(s: string): string {
   return s.replace(/[<>&"']/g, (c) =>

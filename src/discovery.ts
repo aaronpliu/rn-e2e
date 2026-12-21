@@ -14,8 +14,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { AppConfig, DeviceConfig, Platform } from './types.js';
-import type { Strategy } from './locators.js';
+import type { AppConfig, DeviceConfig, Platform } from './types.ts';
+import type { Strategy } from './locators.ts';
 
 /** One discovered UI element with all properties we can extract from the tree. */
 export interface DiscoveredElement {

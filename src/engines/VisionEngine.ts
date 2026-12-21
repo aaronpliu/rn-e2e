@@ -12,7 +12,7 @@
  * No QA-side change needed: scenarios and the element registry are reused as-is;
  * just write `engine: 'vision'` on the scenario.
  */
-import type { DeviceAppPair, Engine } from '../types.js';
+import type { DeviceAppPair, Engine } from '../types.ts';
 
 export class VisionEngine implements Engine {
   readonly name = 'vision';

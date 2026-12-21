@@ -8,9 +8,9 @@
  *
  * Note: scenarios and locators never change — that is the point of pluggability.
  */
-import type { Engine } from '../types.js';
-import { AppiumEngine } from './AppiumEngine.js';
-import { VisionEngine } from './VisionEngine.js';
+import type { Engine } from '../types.ts';
+import { AppiumEngine } from './AppiumEngine.ts';
+import { VisionEngine } from './VisionEngine.ts';
 
 export const engines: Record<string, () => Engine> = {
   appium: () => new AppiumEngine(),

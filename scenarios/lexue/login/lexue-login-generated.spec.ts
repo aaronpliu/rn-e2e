@@ -3,7 +3,7 @@
  * DO NOT EDIT BY HAND — edit the .nl.md spec and regenerate with the skill.
  * CI runs this file with zero LLM calls.
  */
-import { scenario } from '../../../src/scenario.js';
+import { scenario } from '../../../src/scenario.ts';
 
 scenario('Login as student and open the first Chinese task', async (t) => {
   // 1. Select the Student role on the login page

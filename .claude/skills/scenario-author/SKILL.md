@@ -72,7 +72,7 @@ for the screen state — do not guess element properties.
 5. Place the file in a feature folder: `scenarios/<app>/<feature>/<name>.spec.ts`
    (e.g. `scenarios/lexue/login/`, `scenarios/lexue/learning/`). The CLI derives the
    feature from the folder path automatically; do NOT repeat it in the scenario options.
-   Import path from `scenarios/<app>/<feature>/` is `../../../src/scenario.js`.
+   Import path from `scenarios/<app>/<feature>/` is `../../../src/scenario.ts`.
 6. Run `npm run typecheck` and `npm run list`. If typecheck fails, fix and re-run before reporting done.
 7. Show the user the generated file and explain any assumptions. Do not commit unless asked.
 
@@ -80,7 +80,7 @@ for the screen state — do not guess element properties.
 
 ```ts
 // scenarios/<app>/<feature>/<name>.spec.ts
-import { scenario } from '../../../src/scenario.js';
+import { scenario } from '../../../src/scenario.ts';
 
 scenario('<English scenario name>', async (t) => {
   // 1. <business step in English>
