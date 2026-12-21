@@ -89,8 +89,11 @@ export default defineLocators({
 });
 ```
 
-To cover a new screen: create `src/locators/pages/<new-page>.ts` and register it in the
-`pageFiles` map in `src/locators/index.ts`.
+To cover a new screen: QA describes it in plain language and uses the **locator-author**
+skill — the agent discovers elements from the live device and generates
+`src/locators/pages/<page>.ts` automatically. Page files are **auto-loaded** by
+`src/locators/index.ts` (no index edit needed). Run `npm run locators` to see all
+registered elements grouped by page.
 
 **Strategies are tried in order**; the first one that finds the element wins. This is the seed of multi-engine fallback: no dependency on a single capability.
 
@@ -182,7 +185,8 @@ scenario('Login succeeds', async (t) => { ... }, { app: 'lexue', tags: ['smoke',
 Run subsets:
 
 ```bash
-npm run list                                                        # list by feature
+npm run locators                                                    # list elements by page
+npm run list                                                        # list scenarios by feature
 npm run test:android -- --app lexue --feature lexue/login            # one feature
 npm run test:android -- --app lexue --tag smoke                      # all smoke tests
 ```

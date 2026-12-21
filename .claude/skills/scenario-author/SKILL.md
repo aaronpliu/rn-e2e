@@ -53,8 +53,9 @@ Then:
    stable `resource-id` / `accessibility-id`; if several elements share a resource-id,
    prefer `content-desc` to disambiguate).
 2. Add a new entry to the **correct page file** under `src/locators/pages/<page>.ts`
-   (e.g. `login.ts`, `home.ts`, `course.ts`, `profile.ts`; create a new file for a new page,
-   then register it in `src/locators/index.ts`) with:
+   (e.g. `login.ts`, `home.ts`, `course.ts`). For a brand-new page, use the
+   **locator-author** skill — it creates the page file from live discovery; no manual
+   index edit is needed (page files are auto-loaded). The entry needs:
    - a descriptive logical name (must be unique across ALL pages — duplicate names throw at load time),
    - `description` + `aliases` (include the QA's words and any language variants),
    - the suggested `strategies` (copy from the discovery output; keep them in order).

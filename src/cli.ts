@@ -96,6 +96,23 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (command === 'locators') {
+    const { registry, locatorPage } = await import('./locators/index.ts');
+    const byPage = new Map<string, string[]>();
+    for (const [name, loc] of Object.entries(registry)) {
+      const page = locatorPage[name] ?? 'unknown';
+      if (!byPage.has(page)) byPage.set(page, []);
+      byPage.get(page)!.push(`${name} — ${loc.description ?? ''} [${loc.strategies.map((s: { kind: string }) => s.kind).join(',')}]`);
+    }
+    console.log(`Locators (${Object.keys(registry).length}) by page:`);
+    for (const [page, names] of [...byPage.entries()].sort()) {
+      console.log(`\n  ${page}/`);
+      for (const n of names) console.log(`    - ${n}`);
+    }
+    console.log('\nAdd a page: create src/locators/pages/<page>.ts (auto-loaded; no index edit).');
+    return;
+  }
+
   if (command === 'list') {
     const all = getScenarios();
     const byFeature = new Map<string, string[]>();

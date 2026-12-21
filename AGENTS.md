@@ -29,12 +29,21 @@ multiple apps and devices (real devices, simulators, cloud).
 
 - Check environment: `npm run doctor`
 - Typecheck: `npm run typecheck`
+- List locators by page: `npm run locators`
 - Run a suite: `npm run test:android -- --app lexue --device android-phone`
 - Add an app: edit `config/apps.json`
 - Add a device: edit `config/devices.json`
 - Add an engine: create `src/engines/xxx.ts`, register in `src/engines/Engine.ts`
 - Bump version / release: use the `release-manager` skill (see below) or
   `npm run release:patch|minor|major`
+
+## Authoring page locators in natural language
+
+Use the **locator-author** skill at `.claude/skills/locator-author/SKILL.md`. QA
+describes a screen in plain language; the agent opens the screen on a connected device,
+runs `npm run discover`, and generates `src/locators/pages/<page>.ts` automatically.
+Page files are auto-loaded by `src/locators/index.ts` — no manual index edit. QA never
+writes TypeScript by hand. Verify with `npm run locators` and `npm run typecheck`.
 
 ## Authoring scenarios in natural language
 

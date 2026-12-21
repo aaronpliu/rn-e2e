@@ -1,41 +1,48 @@
 /**
  * Locator registry index.
  *
- * All page locator files under `src/locators/pages/*.ts` are merged automatically.
- * This file is the public API: importing `./locators.ts` elsewhere still works the
- * same (registry / strategiesFor / toWdioSelector), so no scenario or engine changes.
+ * Every `src/locators/pages/*.ts` file is discovered and merged automatically —
+ * adding a new page requires NO change here (just create the file). This file is the
+ * public API: importing `./locators.ts` elsewhere works the same (registry /
+ * strategiesFor / toWdioSelector), so scenarios and engines never change.
  *
  * Duplicate logical names across pages are detected at load time and throw an error —
- * this prevents silent shadowing when the app grows to many pages.
+ * this prevents silent shadowing as the app grows to many pages.
  */
+import { readdirSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
 import type { Platform } from '../types.ts';
 import type { Locator, Strategy } from './types.ts';
 import { toWdioSelector } from './types.ts';
 
-// Page locator files. Add a new page here (one import + one entry in pageFiles).
-import login from './pages/login.ts';
-import home from './pages/home.ts';
-import profile from './pages/profile.ts';
-import course from './pages/course.ts';
-
-const pageFiles: Record<string, Record<string, Locator>> = {
-  login,
-  home,
-  profile,
-  course,
-};
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const pagesDir = resolve(__dirname, 'pages');
 
 /** Merged registry of all page locators: logical name → locator */
 export const registry: Record<string, Locator> = {};
-for (const [page, locators] of Object.entries(pageFiles)) {
+/** Logical name → page file name (for reporting / tooling) */
+export const locatorPage: Record<string, string> = {};
+
+const pageFiles = readdirSync(pagesDir)
+  .filter((f) => f.endsWith('.ts'))
+  .sort();
+
+for (const file of pageFiles) {
+  const full = resolve(pagesDir, file);
+  if (!statSync(full).isFile()) continue;
+  const mod = (await import(full)) as { default?: Record<string, Locator> };
+  const locators = mod.default;
+  if (!locators) throw new Error(`Page locator file ${file} has no default export.`);
   for (const [name, locator] of Object.entries(locators)) {
     if (registry[name]) {
       throw new Error(
-        `Duplicate locator "${name}" in page "${page}" (already defined in another page). ` +
-          `Rename one of them — logical names must be unique across the whole app.`,
+        `Duplicate locator "${name}" (in ${file}, already defined in ${locatorPage[name]}). ` +
+          `Logical names must be unique across all pages.`,
       );
     }
     registry[name] = locator;
+    locatorPage[name] = file.replace(/\.ts$/, '');
   }
 }
 

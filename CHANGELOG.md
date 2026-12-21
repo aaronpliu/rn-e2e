@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `locator-author` skill: QA describes a screen in plain language; the agent uses live discovery to generate `src/locators/pages/<page>.ts` automatically. Page files are auto-loaded (no index edit), `npm run locators` lists all elements by page.
+
 ### Changed
 - Locators are now organized per page in `src/locators/pages/*.ts`, auto-merged by `src/locators/index.ts` with duplicate-name detection. `src/locators.ts` remains as a re-export shim so all existing imports keep working. Add a new page file and register it in the index when covering a new screen.
 
