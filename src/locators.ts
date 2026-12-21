@@ -89,11 +89,12 @@ export const registry: Record<string, Locator> = {
     ],
   },
   welcomeText: {
-    description: 'Welcome text after successful login',
+    description: 'Welcome text after successful login (greeting contains the user name)',
     aliases: ['welcome', 'greeting', 'home greeting', '欢迎', '欢迎语'],
     strategies: [
       { kind: 'testId', value: 'home.greeting' },
-      { kind: 'text', value: '下午好' }, // substring match; see note below
+      // The greeting prefix changes with time (下午好/晚上好/早上好), so match the stable user name.
+      { kind: 'text', value: '陈奕辰' },
     ],
   },
 
@@ -145,7 +146,8 @@ export const registry: Record<string, Locator> = {
     aliases: ['school life', 'unit 1', '学校生活', '单元'],
     strategies: [
       { kind: 'testId', value: 'course.unit.school_life' },
-      { kind: 'accessibilityLabel', value: '学校生活，共 3 课时' }, // substring match
+      { kind: 'accessibilityLabel', value: '学校生活，共 3 课时，收起' }, // exact content-desc; changes when collapsed
+      { kind: 'text', value: '学校生活' }, // stable text fallback
     ],
   },
   firstTask: {
@@ -195,12 +197,18 @@ export function toWdioSelector(
       // Android resource-id (e.g. com.app:id/login_btn) — discovered from the live tree
       return { selector: 'id', value: strategy.value };
     case 'text':
-      // Cross-platform substring match on visible text (contains), which matches QA intuition
-      // better than exact match. Note: xpath is slow — use only after testID / content-desc fallbacks.
-      const escaped = strategy.value.replace(/"/g, '\\"');
+      // Native substring match on visible text. Android uses UiSelector (handles Unicode
+      // reliably; XPath parsers reject raw CJK characters). iOS uses a predicate on label.
+      if (platform === 'android') {
+        const escaped = strategy.value.replace(/"/g, '\\"');
+        return {
+          selector: 'android=new UiSelector().textContains("' + escaped + '")',
+          value: '',
+        };
+      }
       return {
-        selector: 'xpath',
-        value: `//*[contains(@text,"${escaped}") or contains(@label,"${escaped}") or contains(@value,"${escaped}")]`,
+        selector: '-ios predicate string',
+        value: `label CONTAINS "${strategy.value.replace(/"/g, '\\"')}"`,
       };
     case 'accessibilityLabel':
       return { selector: '~', value: strategy.value };

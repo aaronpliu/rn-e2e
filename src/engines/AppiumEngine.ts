@@ -87,6 +87,8 @@ export class AppiumEngine implements Engine {
     if (selector === 'xpath') return `xpath=${value}`;
     if (selector === '-ios predicate string') return `-ios predicate string=${value}`;
     if (selector === '-ios class chain') return `-ios class chain=${value}`;
+    // android= selectors carry the full expression in `selector` already
+    if (selector.startsWith('android=')) return selector;
     return `${selector}=${value}`;
   }
 
@@ -140,12 +142,17 @@ export class AppiumEngine implements Engine {
   }
 
   async isVisible(logicalName: string): Promise<boolean> {
-    try {
-      const el = await this.find(logicalName);
-      return await el.isDisplayed();
-    } catch {
-      return false;
+    // Poll briefly: after a navigation/tap the target screen may still be rendering.
+    for (let i = 0; i < 10; i++) {
+      try {
+        const el = await this.find(logicalName);
+        if (await el.isDisplayed()) return true;
+      } catch {
+        // not yet present — retry
+      }
+      await new Promise((r) => setTimeout(r, 500));
     }
+    return false;
   }
 
   async getText(logicalName: string): Promise<string> {
