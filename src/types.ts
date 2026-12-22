@@ -81,6 +81,8 @@ export interface Engine {
   getText(logicalName: string): Promise<string>;
   /** Press back */
   back(): Promise<void>;
+  /** Clear app data and relaunch (Android) or terminate/relaunch (iOS) */
+  resetApp(): Promise<void>;
   /** Dismiss the on-screen keyboard */
   dismissKeyboard(): Promise<void>;
   /** Open a deep link (e.g. myapp://settings) */

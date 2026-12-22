@@ -26,6 +26,7 @@ export class VisionEngine implements Engine {
   async stop(): Promise<void> {}
   async openApp(): Promise<void> {}
   async restartApp(): Promise<void> {}
+  async resetApp(): Promise<void> {}
   async tap(_logicalName: string): Promise<void> {}
   async longPress(_logicalName: string): Promise<void> {}
   async type(_logicalName: string, _text: string): Promise<void> {}

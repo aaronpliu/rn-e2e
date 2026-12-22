@@ -51,6 +51,8 @@ export interface TestContext {
   waitGone(logicalName: string): Promise<void>;
   /** Press back */
   back(): Promise<void>;
+  /** Clear app data and relaunch for a clean starting state */
+  resetApp(): Promise<void>;
   /** Dismiss the on-screen keyboard */
   dismissKeyboard(): Promise<void>;
   /** Open a deep link (e.g. myapp://settings) */
@@ -70,6 +72,10 @@ export interface ScenarioOptions {
   feature?: string;
   /** Tags for filtering, e.g. ["smoke", "regression"] */
   tags?: string[];
+  /** Setup hook run before the scenario body (e.g. `async (t) => t.resetApp()`) */
+  beforeEach?: (t: TestContext) => Promise<void>;
+  /** Teardown hook run after the scenario body (even on failure) */
+  afterEach?: (t: TestContext) => Promise<void>;
 }
 
 export interface ScenarioDefinition {
@@ -79,6 +85,8 @@ export interface ScenarioDefinition {
   app?: string;
   feature?: string;
   tags?: string[];
+  beforeEach?: (t: TestContext) => Promise<void>;
+  afterEach?: (t: TestContext) => Promise<void>;
 }
 
 const scenarios: ScenarioDefinition[] = [];
@@ -96,6 +104,8 @@ export function scenario(
     app: options.app,
     feature: options.feature,
     tags: options.tags,
+    beforeEach: options.beforeEach,
+    afterEach: options.afterEach,
   });
 }
 
@@ -183,6 +193,7 @@ export async function runScenario(
       record(`Scroll to find ${name}`, () => engine.scrollUntilVisible(name, dir)),
     swipe: (direction) => record(`Swipe ${direction}`, () => engine.swipe(direction)),
     back: () => record('Back', () => engine.back()),
+    resetApp: () => record('Reset app', () => engine.resetApp()),
     dismissKeyboard: () => record('Dismiss keyboard', () => engine.dismissKeyboard()),
     openDeepLink: (url) => record(`Open deep link ${url}`, () => engine.openDeepLink(url)),
     restartApp: () => record('Restart app', () => engine.restartApp()),
@@ -230,9 +241,18 @@ export async function runScenario(
   };
 
   try {
+    if (def.beforeEach) await def.beforeEach(t);
     await def.fn(t);
   } catch (error) {
     if (!(error instanceof StepFailedSignal)) throw error;
+  } finally {
+    if (def.afterEach) {
+      try {
+        await def.afterEach(t);
+      } catch {
+        // Teardown failure must not hide the scenario result
+      }
+    }
   }
   return steps;
 }

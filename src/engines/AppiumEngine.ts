@@ -89,6 +89,14 @@ export class AppiumEngine implements Engine {
     await this.browser.activateApp(this.appId);
   }
 
+  async resetApp(): Promise<void> {
+    await this.browser.terminateApp(this.appId);
+    if (this.platform === 'android') {
+      await this.browser.executeScript('mobile: clearApp', [{ appId: this.appId }]);
+    }
+    await this.browser.activateApp(this.appId);
+  }
+
   /** Convert a strategy into a single WebdriverIO selector argument */
   private selectorOf(strategy: Strategy): string {
     const { selector, value } = toWdioSelector(strategy, this.platform);
@@ -143,7 +151,7 @@ export class AppiumEngine implements Engine {
   async longPress(logicalName: string): Promise<void> {
     const el = await this.find(logicalName);
     await el.waitForDisplayed({ timeout: 10000 });
-    await this.browser.execute('mobile: longClick', [{ elementId: await el.elementId }]);
+    await this.browser.executeScript('mobile: longClick', [{ elementId: await el.elementId }]);
   }
 
   async type(logicalName: string, text: string): Promise<void> {
@@ -166,7 +174,7 @@ export class AppiumEngine implements Engine {
         const el = await this.browser.$(this.selectorOf(strategy));
         if (await el.isDisplayed()) return;
       }
-      await this.browser.execute('mobile: scroll', [{ direction }]);
+      await this.browser.executeScript('mobile: scroll', [{ direction }]);
     }
     throw new Error(`Element "${logicalName}" still not found after scrolling`);
   }
@@ -188,7 +196,7 @@ export class AppiumEngine implements Engine {
   }
 
   async swipe(direction: 'down' | 'up' | 'left' | 'right'): Promise<void> {
-    await this.browser.execute('mobile: swipe', [{ direction }]);
+    await this.browser.executeScript('mobile: swipe', [{ direction }]);
   }
 
   async back(): Promise<void> {
@@ -205,9 +213,9 @@ export class AppiumEngine implements Engine {
 
   async openDeepLink(url: string): Promise<void> {
     if (this.platform === 'ios') {
-      await this.browser.execute('mobile: deepLink', [{ url }]);
+      await this.browser.executeScript('mobile: deepLink', [{ url }]);
     } else {
-      await this.browser.execute('mobile: deepLink', [{ url, package: this.appId }]);
+      await this.browser.executeScript('mobile: deepLink', [{ url, package: this.appId }]);
     }
   }
 
