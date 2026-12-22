@@ -17,8 +17,13 @@ The AI authors the test once; CI runs only plain TypeScript with **no LLM in the
 
 ## Hard rules (never violate)
 
-1. **Emit only the DSL verbs** `tap`, `type`, `see`, `scrollUntilVisible`, `back`.
-   No Appium API, no selectors, no XPath, no waits in the generated file.
+1. **Emit only the DSL verbs** from `TestContext` (`src/scenario.ts`):
+   - Actions: `tap`, `longPress`, `type`, `clear`, `scrollUntilVisible`, `swipe`, `back`,
+     `dismissKeyboard`, `openDeepLink`, `restartApp`
+   - Assertions: `see`, `dontSee`, `assertText`
+   - Condition waits: `waitUntil`, `waitGone`
+   - Discouraged escape hatch: `UNSAFE_pause` (avoid; prefer `waitUntil` / `see`)
+   No Appium API, no selectors, no XPath in the generated file.
 2. **Use only logical names registered in `src/locators/pages/*.ts`.** Map the QA's words to
    a logical name via that entry's `description` and `aliases`.
 3. **If a step has no matching logical element, DISCOVER IT from the live app** (see

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Expanded the scenario DSL (`TestContext`) and `Engine` interface with `longPress`, `clear`, `swipe`, `dontSee`, `assertText`, `waitUntil`, `waitGone`, `dismissKeyboard`, `openDeepLink`, `restartApp`, and `UNSAFE_pause` (discouraged escape hatch). Documented in README and the scenario-author skill.
 - `locator-author` skill: QA describes a screen in plain language; the agent uses live discovery to generate `src/locators/pages/<page>.ts` automatically. Page files are auto-loaded (no index edit), `npm run locators` lists all elements by page.
 - README now documents the full locator resolution path (scenario → engine → registry → page file → selector) and duplicate-name handling.
 - Example NL→script flow: `scenarios/lexue/arena/lexue-arena.nl.md` and its generated `lexue-arena-generated.spec.ts` demonstrate defining a scenario in plain language and converting it to a deterministic test.

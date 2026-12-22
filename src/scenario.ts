@@ -20,12 +20,38 @@
 import type { Engine, StepResult } from './types.ts';
 
 export interface TestContext {
+  /** Tap an element by logical name */
   tap(logicalName: string): Promise<void>;
+  /** Long-press an element by logical name */
+  longPress(logicalName: string): Promise<void>;
+  /** Type text into an element */
   type(logicalName: string, text: string): Promise<void>;
+  /** Clear an input field */
+  clear(logicalName: string): Promise<void>;
+  /** Scroll until an element is visible */
   scrollUntilVisible(logicalName: string, direction?: 'down' | 'up'): Promise<void>;
+  /** Swipe in a direction without a specific target */
+  swipe(direction: 'down' | 'up' | 'left' | 'right'): Promise<void>;
   /** Assert an element is visible (optionally also assert its text contains `expected`) */
   see(logicalName: string, expected?: string): Promise<void>;
+  /** Assert an element is NOT visible */
+  dontSee(logicalName: string): Promise<void>;
+  /** Assert an element's text contains `expected` */
+  assertText(logicalName: string, expected: string): Promise<void>;
+  /** Wait until an element becomes visible (condition-based, no fixed sleep) */
+  waitUntil(logicalName: string): Promise<void>;
+  /** Wait until an element disappears */
+  waitGone(logicalName: string): Promise<void>;
+  /** Press back */
   back(): Promise<void>;
+  /** Dismiss the on-screen keyboard */
+  dismissKeyboard(): Promise<void>;
+  /** Open a deep link (e.g. myapp://settings) */
+  openDeepLink(url: string): Promise<void>;
+  /** Restart the app (terminate + relaunch) */
+  restartApp(): Promise<void>;
+  /** Discouraged fixed wait — use waitUntil / see instead. Escapes the Shopify guardrail on purpose. */
+  UNSAFE_pause(ms: number): Promise<void>;
 }
 
 export interface ScenarioOptions {
@@ -125,10 +151,18 @@ export async function runScenario(
 
   const t: TestContext = {
     tap: (name) => record(`Tap ${name}`, () => engine.tap(name)),
+    longPress: (name) => record(`Long press ${name}`, () => engine.longPress(name)),
     type: (name, text) => record(`Type in ${name}`, () => engine.type(name, text)),
+    clear: (name) => record(`Clear ${name}`, () => engine.clear(name)),
     scrollUntilVisible: (name, dir) =>
       record(`Scroll to find ${name}`, () => engine.scrollUntilVisible(name, dir)),
+    swipe: (direction) => record(`Swipe ${direction}`, () => engine.swipe(direction)),
     back: () => record('Back', () => engine.back()),
+    dismissKeyboard: () => record('Dismiss keyboard', () => engine.dismissKeyboard()),
+    openDeepLink: (url) => record(`Open deep link ${url}`, () => engine.openDeepLink(url)),
+    restartApp: () => record('Restart app', () => engine.restartApp()),
+    UNSAFE_pause: (ms) =>
+      record(`UNSAFE_pause(${ms}ms)`, () => new Promise((r) => setTimeout(r, ms))),
     see: (name, expected) =>
       record(`Expect ${name} visible${expected ? ` and contains "${expected}"` : ''}`, async () => {
         if (!(await engine.isVisible(name))) {
@@ -140,6 +174,33 @@ export async function runScenario(
             throw new Error(`Expected ${name} text to contain "${expected}", but got "${actual}"`);
           }
         }
+      }),
+    dontSee: (name) =>
+      record(`Expect ${name} NOT visible`, async () => {
+        if (await engine.isVisible(name)) {
+          throw new Error(`Expected element ${name} to be hidden, but it is visible`);
+        }
+      }),
+    assertText: (name, expected) =>
+      record(`Expect ${name} text contains "${expected}"`, async () => {
+        const actual = await engine.getText(name);
+        if (!actual.includes(expected)) {
+          throw new Error(`Expected ${name} text to contain "${expected}", but got "${actual}"`);
+        }
+      }),
+    waitUntil: (name) =>
+      record(`Wait until ${name} visible`, async () => {
+        if (!(await engine.isVisible(name))) {
+          throw new Error(`Timed out waiting for ${name} to become visible`);
+        }
+      }),
+    waitGone: (name) =>
+      record(`Wait until ${name} gone`, async () => {
+        for (let i = 0; i < 20; i++) {
+          if (!(await engine.isVisible(name))) return;
+          await new Promise((r) => setTimeout(r, 300));
+        }
+        throw new Error(`Timed out waiting for ${name} to disappear`);
       }),
   };
 

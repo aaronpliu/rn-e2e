@@ -79,6 +79,11 @@ export class AppiumEngine implements Engine {
     await this.browser.activateApp(process.env.APP_ID ?? '');
   }
 
+  async restartApp(): Promise<void> {
+    await this.browser.terminateApp(process.env.APP_ID ?? '');
+    await this.browser.activateApp(process.env.APP_ID ?? '');
+  }
+
   /** Convert a strategy into a single WebdriverIO selector argument */
   private selectorOf(strategy: Strategy): string {
     const { selector, value } = toWdioSelector(strategy, this.platform);
@@ -130,10 +135,22 @@ export class AppiumEngine implements Engine {
     await el.click();
   }
 
+  async longPress(logicalName: string): Promise<void> {
+    const el = await this.find(logicalName);
+    await el.waitForDisplayed({ timeout: 10000 });
+    await this.browser.execute('mobile: longClick', [{ elementId: await el.elementId }]);
+  }
+
   async type(logicalName: string, text: string): Promise<void> {
     const el = await this.find(logicalName);
     await el.waitForDisplayed({ timeout: 10000 });
     await el.setValue(text);
+  }
+
+  async clear(logicalName: string): Promise<void> {
+    const el = await this.find(logicalName);
+    await el.waitForDisplayed({ timeout: 10000 });
+    await el.clearValue();
   }
 
   async scrollUntilVisible(logicalName: string, direction: 'down' | 'up' = 'down'): Promise<void> {
@@ -165,8 +182,28 @@ export class AppiumEngine implements Engine {
     return el.getText();
   }
 
+  async swipe(direction: 'down' | 'up' | 'left' | 'right'): Promise<void> {
+    await this.browser.execute('mobile: swipe', [{ direction }]);
+  }
+
   async back(): Promise<void> {
     await this.browser.back();
+  }
+
+  async dismissKeyboard(): Promise<void> {
+    try {
+      await this.browser.hideKeyboard();
+    } catch {
+      // Keyboard may already be hidden on this platform/screen; ignore.
+    }
+  }
+
+  async openDeepLink(url: string): Promise<void> {
+    if (this.platform === 'ios') {
+      await this.browser.execute('mobile: deepLink', [{ url }]);
+    } else {
+      await this.browser.execute('mobile: deepLink', [{ url, package: process.env.APP_ID ?? '' }]);
+    }
   }
 
   async screenshot(path: string): Promise<string> {

@@ -61,18 +61,30 @@ export interface Engine {
 
   /** Open the app (bring it back from background / cold start) */
   openApp(): Promise<void>;
+  /** Restart the app (terminate and relaunch) */
+  restartApp(): Promise<void>;
   /** Tap a logical element */
   tap(logicalName: string): Promise<void>;
-  /** Type text */
+  /** Long-press a logical element */
+  longPress(logicalName: string): Promise<void>;
+  /** Type text into an element */
   type(logicalName: string, text: string): Promise<void>;
+  /** Clear an input field */
+  clear(logicalName: string): Promise<void>;
   /** Scroll until an element is visible */
   scrollUntilVisible(logicalName: string, direction?: 'down' | 'up'): Promise<void>;
+  /** Swipe in a direction (without a specific target) */
+  swipe(direction: 'down' | 'up' | 'left' | 'right'): Promise<void>;
   /** Check whether an element is visible (query only, no assertion) */
   isVisible(logicalName: string): Promise<boolean>;
   /** Read an element's text value (for assertions) */
   getText(logicalName: string): Promise<string>;
   /** Press back */
   back(): Promise<void>;
+  /** Dismiss the on-screen keyboard */
+  dismissKeyboard(): Promise<void>;
+  /** Open a deep link (e.g. myapp://settings) */
+  openDeepLink(url: string): Promise<void>;
 
   /** Save a screenshot to the given path and return the path */
   screenshot(path: string): Promise<string>;

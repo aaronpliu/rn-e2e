@@ -146,6 +146,23 @@ scenario('Login succeeds', async (t) => {
 
 No selectors, waits, or sleeps appear in scenarios — the framework handles them.
 
+#### Available DSL actions (`TestContext`)
+
+| Category | Verb | Purpose |
+|---|---|---|
+| Actions | `tap(name)` / `longPress(name)` | Tap / long-press an element |
+| | `type(name, text)` / `clear(name)` | Type into / clear an input |
+| | `scrollUntilVisible(name, dir?)` / `swipe(dir)` | Scroll to a target / free swipe (`down`/`up`/`left`/`right`) |
+| | `back()` / `dismissKeyboard()` | Navigate back / hide keyboard |
+| | `openDeepLink(url)` / `restartApp()` | Deep link / terminate + relaunch |
+| Assertions | `see(name, expected?)` | Assert visible (and optionally text contains `expected`) |
+| | `dontSee(name)` | Assert NOT visible |
+| | `assertText(name, expected)` | Assert text contains `expected` |
+| Condition waits | `waitUntil(name)` / `waitGone(name)` | Wait for element to appear / disappear |
+| Escape hatch | `UNSAFE_pause(ms)` | Fixed wait — deliberately discouraged; prefer condition waits |
+
+Every verb is recorded as a step in JUnit / HTML reports; failures auto-capture a screenshot.
+
 ### 4.3 Authoring scenarios in natural language (no code needed)
 
 QA does not have to write TypeScript. Use the **scenario-author** skill and just describe
@@ -155,8 +172,8 @@ the flow in plain language (any language):
 
 The agent reads `AGENTS.md`, `src/locators/pages/*.ts` (each element has `description` + `aliases`)
 and existing scenarios, then writes a `scenarios/*.spec.ts` using only DSL verbs.
-If a step has no matching logical element, the agent stops and proposes a new registry
-entry instead of inventing a selector — so the output stays reviewable by a human.
+If a step has no matching logical element, the agent auto-discovers it from the live
+device (`npm run discover`) and generates the registry entry — no invented selectors.
 
 Natural-language specs can be kept as the source of truth:
 

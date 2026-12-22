@@ -25,9 +25,13 @@ export class VisionEngine implements Engine {
 
   async stop(): Promise<void> {}
   async openApp(): Promise<void> {}
+  async restartApp(): Promise<void> {}
   async tap(_logicalName: string): Promise<void> {}
+  async longPress(_logicalName: string): Promise<void> {}
   async type(_logicalName: string, _text: string): Promise<void> {}
+  async clear(_logicalName: string): Promise<void> {}
   async scrollUntilVisible(_logicalName: string): Promise<void> {}
+  async swipe(_direction: 'down' | 'up' | 'left' | 'right'): Promise<void> {}
   async isVisible(_logicalName: string): Promise<boolean> {
     return false;
   }
@@ -35,6 +39,8 @@ export class VisionEngine implements Engine {
     return '';
   }
   async back(): Promise<void> {}
+  async dismissKeyboard(): Promise<void> {}
+  async openDeepLink(_url: string): Promise<void> {}
   async screenshot(_path: string): Promise<string> {
     return '';
   }
