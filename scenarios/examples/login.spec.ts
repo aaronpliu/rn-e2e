@@ -1,25 +1,27 @@
 /**
- * Example scenarios: login flows.
+ * Example scenarios demonstrating the DSL syntax.
  *
- * QA maintains only these files plus the element registry in src/locators.ts.
- * Scenarios are written in business language with no Appium / selector details.
+ * These are bound to the `lexue` app so they work out of the box with the included
+ * locator registry. Forkers can use them as a template and replace the app/logical
+ * names for their own project.
  *
- * These are generic scenarios (no `app` field), so they run against any app.
+ * NOTE: these are illustrative examples, not business test cases — the real Lexue
+ * scenarios live under scenarios/lexue/<feature>/.
  */
 import { scenario } from '../../src/scenario.ts';
 
-scenario('Login - success', async (t) => {
-  await t.tap('settingsButton');
-  await t.type('usernameField', 'test@example.com');
-  await t.type('passwordField', 'secret');
+scenario('Example - student login and home greeting', async (t) => {
+  await t.tap('studentRoleButton');
+  await t.see('usernameField');
+  await t.see('passwordField');
   await t.tap('loginButton');
-  await t.see('welcomeText', 'Welcome');
-});
+  await t.see('welcomeText');
+}, { app: 'lexue', tags: ['example'] });
 
-scenario('Login - wrong password', async (t) => {
-  await t.tap('settingsButton');
-  await t.type('usernameField', 'test@example.com');
-  await t.type('passwordField', 'wrong-password');
+scenario('Example - login then open Chinese subject', async (t) => {
+  await t.tap('studentRoleButton');
   await t.tap('loginButton');
-  await t.see('loginError');
-});
+  await t.waitUntil('welcomeText');
+  await t.tap('chineseCard');
+  await t.see('schoolLifeUnit');
+}, { app: 'lexue', tags: ['example'] });
