@@ -2,6 +2,7 @@
  * Report output: JUnit XML (for CI) + human-readable HTML (for QA).
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
+import { basename, relative } from 'node:path';
 import type { ScenarioResult } from './types.ts';
 
 function escapeXml(s: string): string {
@@ -49,7 +50,9 @@ export function writeHtml(results: ScenarioResult[], outDir: string): string {
             `${s.status === 'passed' ? '✓' : '✗'} ${escapeHtml(s.name)} ` +
             `<small>(${(s.durationMs / 1000).toFixed(1)}s)</small>` +
             (s.error ? `<br><small>${escapeHtml(s.error)}</small>` : '') +
-            (s.screenshot ? `<br><a href="${escapeHtml(s.screenshot)}">Screenshot evidence</a>` : '') +
+            (s.screenshot
+              ? `<br><a href="${escapeHtml(relative(outDir, s.screenshot))}">Screenshot evidence</a>`
+              : '') +
             `</li>`,
         )
         .join('');
