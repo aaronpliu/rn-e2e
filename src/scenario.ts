@@ -123,9 +123,10 @@ export async function runScenario(
   def: ScenarioDefinition,
   engine: Engine,
   artifactDir: string,
-  options: { throwOnError?: boolean } = {},
+  options: { throwOnError?: boolean; trace?: boolean } = {},
 ): Promise<StepResult[]> {
   const throwOnError = options.throwOnError ?? true;
+  const trace = options.trace ?? false;
   const steps: StepResult[] = [];
   let stepIndex = 0;
 
@@ -136,10 +137,20 @@ export async function runScenario(
     const start = Date.now();
     try {
       await action();
+      let screenshot: string | undefined;
+      if (trace) {
+        const shot = `${artifactDir}/${def.name.replace(/\s+/g, '-')}-${stepIndex}-ok.png`;
+        try {
+          screenshot = await engine.screenshot(shot);
+        } catch {
+          // Trace screenshot failure must not fail a passing step
+        }
+      }
       steps.push({
         name,
         status: 'passed',
         durationMs: Date.now() - start,
+        screenshot,
       });
     } catch (error) {
       const shot = `${artifactDir}/${def.name.replace(/\s+/g, '-')}-${stepIndex}.png`;
