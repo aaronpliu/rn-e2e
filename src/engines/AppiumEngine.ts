@@ -20,6 +20,9 @@ export class AppiumEngine implements Engine {
   private client: WebdriverIO.Browser | undefined;
   private platform: 'ios' | 'android' = 'android';
   private appId = '';
+  /** Polling settings configurable via E2E_FIND_ATTEMPTS / E2E_FIND_INTERVAL_MS */
+  private readonly findAttempts = Math.max(1, Number(process.env.E2E_FIND_ATTEMPTS ?? 10));
+  private readonly findIntervalMs = Math.max(50, Number(process.env.E2E_FIND_INTERVAL_MS ?? 300));
 
   async start(pair: DeviceAppPair): Promise<void> {
     const { device, app } = pair;
@@ -108,7 +111,7 @@ export class AppiumEngine implements Engine {
     const strategies = strategiesFor(logicalName, this.platform);
     let lastError: unknown;
 
-    for (let attempt = 0; attempt < 10; attempt++) {
+    for (let attempt = 0; attempt < this.findAttempts; attempt++) {
       for (const strategy of strategies) {
         try {
           // WebdriverIO 9: $ returns ChainablePromiseElement; await resolves it to an Element
@@ -120,7 +123,7 @@ export class AppiumEngine implements Engine {
         }
       }
       // Not present yet — the screen may still be rendering; wait briefly and retry.
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((r) => setTimeout(r, this.findIntervalMs));
     }
 
     throw new Error(
