@@ -33,5 +33,5 @@ scenario(
     await t.tap('firstTask');              // Open "大青树下的小学"
     await t.see('taskTitle');              // Assert the task detail title is visible
   },
-  { app: 'lexue', tags: ['e2e', 'regression'] }, // binds to the "lexue" key in apps.json
+  { app: 'lexue', tags: ['e2e', 'regression'], beforeEach: async (t) => t.resetApp() }, // binds to the "lexue" key in apps.json
 );

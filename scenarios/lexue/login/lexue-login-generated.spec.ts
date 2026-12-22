@@ -23,4 +23,4 @@ scenario('Login as student and open the first Chinese task', async (t) => {
   await t.tap('firstTask');
   // 8. Verify the task title is visible
   await t.see('taskTitle');
-}, { app: 'lexue', tags: ['smoke', 'login'] });
+}, { app: 'lexue', tags: ['smoke', 'login'], beforeEach: async (t) => t.resetApp() });

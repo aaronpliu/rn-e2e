@@ -21,4 +21,4 @@ scenario('Verify the arena page and start a Chinese match', async (t) => {
   await t.tap('chineseArenaButton');
   // 6. Verify the Chinese match screen is shown
   await t.see('matchingStatus');
-}, { app: 'lexue', tags: ['smoke', 'arena'] });
+}, { app: 'lexue', tags: ['smoke', 'arena'], beforeEach: async (t) => t.resetApp() });
