@@ -19,10 +19,12 @@ export class AppiumEngine implements Engine {
   readonly name = 'appium';
   private client: WebdriverIO.Browser | undefined;
   private platform: 'ios' | 'android' = 'android';
+  private appId = '';
 
   async start(pair: DeviceAppPair): Promise<void> {
     const { device, app } = pair;
     this.platform = device.platform;
+    this.appId = app.appId[device.platform];
 
     // Resolve the install package / identifier from the app config (no hard-coded values)
     const appFile = resolveAppFile(app, device.platform);
@@ -76,12 +78,12 @@ export class AppiumEngine implements Engine {
   }
 
   async openApp(): Promise<void> {
-    await this.browser.activateApp(process.env.APP_ID ?? '');
+    await this.browser.activateApp(this.appId);
   }
 
   async restartApp(): Promise<void> {
-    await this.browser.terminateApp(process.env.APP_ID ?? '');
-    await this.browser.activateApp(process.env.APP_ID ?? '');
+    await this.browser.terminateApp(this.appId);
+    await this.browser.activateApp(this.appId);
   }
 
   /** Convert a strategy into a single WebdriverIO selector argument */
@@ -202,7 +204,7 @@ export class AppiumEngine implements Engine {
     if (this.platform === 'ios') {
       await this.browser.execute('mobile: deepLink', [{ url }]);
     } else {
-      await this.browser.execute('mobile: deepLink', [{ url, package: process.env.APP_ID ?? '' }]);
+      await this.browser.execute('mobile: deepLink', [{ url, package: this.appId }]);
     }
   }
 
