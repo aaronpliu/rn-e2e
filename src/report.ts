@@ -59,7 +59,7 @@ export function writeHtml(results: ScenarioResult[], outDir: string): string {
     })
     .join('');
 
-  const html = `<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8">
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <title>Mobile E2E Test Report</title>
 <style>body{font-family:system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem}
 ul{line-height:1.8}section{border-bottom:1px solid #eee;padding:1rem 0}</style></head>
