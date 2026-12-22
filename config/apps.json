@@ -8,8 +8,7 @@
         "ios": "com.lexue.app"
       },
       "appFile": {
-        "android": "apps/lexue-debug.apk",
-        "ios": "apps/lexue.app"
+        "android": "apps/lexue-debug.apk"
       },
       "backend": "http://10.0.2.2:3000",
       "description": "Lexue learning app (test build)"

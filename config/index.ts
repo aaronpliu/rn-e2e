@@ -13,23 +13,42 @@ function loadJson<T>(file: string): T {
   return JSON.parse(readFileSync(path, 'utf-8')) as T;
 }
 
-/** Load all app configurations */
+/** Load all app configurations with schema validation */
 export function loadApps(): Record<string, AppConfig> {
   const raw = loadJson<{ apps: Record<string, Omit<AppConfig, 'key'>> }>('apps.json');
   const result: Record<string, AppConfig> = {};
   for (const [key, value] of Object.entries(raw.apps ?? {})) {
     if (key.startsWith('_')) continue;
+    if (!value || typeof value !== 'object') {
+      throw new Error(`apps.json: app "${key}" must be an object.`);
+    }
+    if (!value.name) throw new Error(`apps.json: app "${key}" is missing "name".`);
+    if (!value.appId?.ios || !value.appId?.android) {
+      throw new Error(`apps.json: app "${key}" must define appId.ios and appId.android.`);
+    }
     result[key] = { ...value, key };
+  }
+  if (Object.keys(result).length === 0) {
+    throw new Error('apps.json: no apps configured.');
   }
   return result;
 }
 
-/** Load all device configurations */
+/** Load all device configurations with schema validation */
 export function loadDevices(): Record<string, DeviceConfig> {
   const raw = loadJson<{ devices: Record<string, DeviceConfig> }>('devices.json');
   const result: Record<string, DeviceConfig> = {};
   for (const [key, value] of Object.entries(raw.devices ?? {})) {
     if (key.startsWith('_')) continue;
+    if (!value || typeof value !== 'object') {
+      throw new Error(`devices.json: device "${key}" must be an object.`);
+    }
+    if (value.platform !== 'ios' && value.platform !== 'android') {
+      throw new Error(`devices.json: device "${key}" has invalid platform "${value.platform}" (expected ios or android).`);
+    }
+    if (!['simulator', 'emulator', 'device', 'cloud'].includes(value.kind)) {
+      throw new Error(`devices.json: device "${key}" has invalid kind "${value.kind}".`);
+    }
     result[key] = value;
   }
   return result;
