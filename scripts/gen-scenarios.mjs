@@ -10,7 +10,7 @@
 import { readdirSync, existsSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-const root = resolve(import.meta.dirname, '..');
+const root = resolve(process.env.E2E_ROOT ?? process.cwd());
 const scenarioDir = resolve(root, 'scenarios');
 
 /** Recursively collect *.nl.md files under scenarios/<feature>/ */

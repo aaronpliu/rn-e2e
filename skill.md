@@ -50,4 +50,4 @@ Use this skill to bump the project version and prepare a release consistently.
 ## Notes
 
 - Always keep `CHANGELOG.md` in Keep a Changelog format and versions in SemVer.
-- Comments and docs stay in English; Chinese strings are only app UI test data.
+- Comments and docs stay in English; Non-English strings are only app UI test data.

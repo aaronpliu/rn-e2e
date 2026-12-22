@@ -1,18 +1,23 @@
 /**
  * CLI entry point:
- *   npx tsx src/cli.ts run --app lexue --device android-phone --engine appium
+ *   npx tsx src/cli.ts run --app <app-key> --device android-phone --engine appium
  *   npx tsx src/cli.ts doctor
  */
 import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
-import { loadApps, loadDevices } from '../config/index.ts';
+import { loadApps, loadDevices, projectRoot } from '../config/index.ts';
 import { applyFeatureToLastRegistered, getScenarios, runScenario } from './scenario.ts';
 import { createEngine, engines } from './engines/Engine.ts';
 import { writeHtml, writeJUnit } from './report.ts';
 import type { ScenarioResult } from './types.ts';
 
-const apps = loadApps();
-const devices = loadDevices();
+// Load config lazily so `doctor` works even before the user registers an app.
+let apps: ReturnType<typeof loadApps> = {};
+let devices: ReturnType<typeof loadDevices> = {};
+function ensureConfig(): void {
+  apps = loadApps();
+  devices = loadDevices();
+}
 
 /** Recursively collect .spec.ts files under scenarios/<feature>/... */
 function collectSpecFiles(dir: string): string[] {
@@ -29,7 +34,7 @@ function collectSpecFiles(dir: string): string[] {
 }
 
 // Auto-load every .spec.ts recursively; derive the feature from the folder path.
-const scenarioDir = resolve(process.cwd(), 'scenarios');
+const scenarioDir = resolve(projectRoot(), 'scenarios');
 const specFiles = collectSpecFiles(scenarioDir);
 for (const file of specFiles) {
   const rel = relative(scenarioDir, file);
@@ -54,19 +59,27 @@ async function main(): Promise<void> {
     console.log('  Node:', process.version, '(>= 20.19 required for Appium 4)');
     console.log('  Appium:', process.env.APPIUM_HOST ?? '127.0.0.1',
       ':' + (process.env.APPIUM_PORT ?? 4723));
-    console.log('  Registered apps:', Object.keys(apps).join(', '));
-    console.log('  Registered devices:', Object.keys(devices).join(', '));
+    console.log('  Project root:', projectRoot());
     console.log('  Registered engines:', Object.keys(engines).join(', '));
+    try {
+      apps = loadApps();
+      devices = loadDevices();
+      console.log('  Registered apps:', Object.keys(apps).join(', '));
+      console.log('  Registered devices:', Object.keys(devices).join(', '));
+    } catch (e) {
+      console.log('  Config:', e instanceof Error ? e.message : String(e));
+    }
     return;
   }
 
   if (command === 'discover') {
+    ensureConfig();
     // Discover live UI elements and their properties from a real device.
     //   npm run discover -- --platform android [--device android-phone] [--match "login button"]
     const platform = (arg('platform', 'android') as string).toLowerCase() as 'android' | 'ios';
     const query = arg('match');
     const deviceName = arg('device', platform === 'ios' ? 'ios-phone' : 'android-phone')!;
-    const appKey = arg('app', 'lexue')!;
+    const appKey = arg('app', Object.keys(apps)[0])!;
     const serial = arg('serial', process.env.ANDROID_SERIAL);
     const device = devices[deviceName];
     const app = apps[appKey];
@@ -97,6 +110,7 @@ async function main(): Promise<void> {
   }
 
   if (command === 'locators') {
+    ensureConfig();
     const { registry, locatorPage } = await import('./locators/index.ts');
     const byPage = new Map<string, string[]>();
     for (const [name, loc] of Object.entries(registry)) {
@@ -114,6 +128,7 @@ async function main(): Promise<void> {
   }
 
   if (command === 'list') {
+    ensureConfig();
     const all = getScenarios();
     const byFeature = new Map<string, string[]>();
     for (const s of all) {
@@ -135,6 +150,7 @@ async function main(): Promise<void> {
     return;
   }
 
+  ensureConfig();
   const appKey = arg('app')!;
   const deviceName = arg('device', 'ios-sim')!;
   const engineName = arg('engine', 'appium')!;
@@ -160,7 +176,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const artifactDir = resolve(process.cwd(), `artifacts/${appKey}/${deviceName}`);
+  const artifactDir = resolve(projectRoot(), `artifacts/${appKey}/${deviceName}`);
   mkdirSync(artifactDir, { recursive: true });
 
   const results: ScenarioResult[] = [];

@@ -9,15 +9,19 @@
  * Duplicate logical names across pages are detected at load time and throw an error —
  * this prevents silent shadowing as the app grows to many pages.
  */
-import { readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { projectRoot } from '../../config/index.ts';
 import type { Platform } from '../types.ts';
 import type { Locator, Strategy } from './types.ts';
 import { toWdioSelector } from './types.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const pagesDir = resolve(__dirname, 'pages');
+// When E2E_ROOT points to an external project, load its locators/pages/ directory;
+// otherwise use the framework's built-in pages/ directory.
+const externalPagesDir = resolve(projectRoot(), 'locators', 'pages');
+const pagesDir = existsSync(externalPagesDir) ? externalPagesDir : resolve(__dirname, 'pages');
 
 /** Merged registry of all page locators: logical name → locator */
 export const registry: Record<string, Locator> = {};

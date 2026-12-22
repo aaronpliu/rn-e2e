@@ -34,7 +34,9 @@ jobs:
       - name: Start Appium
         run: npx appium --base-path / &
       - name: Run iOS simulator suite
-        run: npm run test:ios -- --app lexue
+        run: npm run test:ios -- --app "$APP_KEY"
+        env:
+          APP_KEY: ${{ vars.E2E_APP_KEY }}
       - name: Upload report & evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -57,7 +59,9 @@ jobs:
       - name: Start Appium
         run: npx appium --base-path / &
       - name: Run Android suite
-        run: npm run test:android -- --app lexue
+        run: npm run test:android -- --app "$APP_KEY"
+        env:
+          APP_KEY: ${{ vars.E2E_APP_KEY }}
       - name: Upload report & evidence
         if: always()
         uses: actions/upload-artifact@v4

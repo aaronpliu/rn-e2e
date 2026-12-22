@@ -13,7 +13,7 @@ export type Platform = 'ios' | 'android';
  * install packages on iOS and Android.
  */
 export interface AppConfig {
-  /** Key in the config file, e.g. "lexue" */
+  /** Key in the config file, e.g. "myapp" */
   key: string;
   /** Human-readable name */
   name: string;

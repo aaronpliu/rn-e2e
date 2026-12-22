@@ -7,11 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Removed all app-specific data from the framework. Apps, devices, locators, and scenarios are now fully externalized; added `E2E_ROOT` to run against an external app test project and `#framework/*` subpath imports for scenarios outside the framework root.
+
 ### Added
 - Expanded the scenario DSL (`TestContext`) and `Engine` interface with `longPress`, `clear`, `swipe`, `dontSee`, `assertText`, `waitUntil`, `waitGone`, `dismissKeyboard`, `openDeepLink`, `restartApp`, and `UNSAFE_pause` (discouraged escape hatch). Documented in README and the scenario-author skill.
 - `locator-author` skill: QA describes a screen in plain language; the agent uses live discovery to generate `src/locators/pages/<page>.ts` automatically. Page files are auto-loaded (no index edit), `npm run locators` lists all elements by page.
 - README now documents the full locator resolution path (scenario → engine → registry → page file → selector) and duplicate-name handling.
-- Example NL→script flow: `scenarios/lexue/arena/lexue-arena.nl.md` and its generated `lexue-arena-generated.spec.ts` demonstrate defining a scenario in plain language and converting it to a deterministic test.
 
 ### Changed
 - Locators are now organized per page in `src/locators/pages/*.ts`, auto-merged by `src/locators/index.ts` with duplicate-name detection. `src/locators.ts` remains as a re-export shim so all existing imports keep working. Add a new page file and register it in the index when covering a new screen.
@@ -32,6 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - RN iOS deep-tree mitigations in the Appium engine (`snapshotMaxDepth`, `snapshotMaxChildren`, `accessibilityDeadline`, native locating over XPath).
 - Multi-app configuration: `config/apps.json` and `config/devices.json` decouple apps from devices; CLI `--app` + `--device` selection.
 - JUnit XML and human-readable HTML reports with automatic screenshot evidence on failure.
-- Example scenarios and a real-use-case scenario (Lexue student login → Chinese subject → task).
+- Example scenario structure and natural-language spec workflow.
 - GitHub Actions workflow for iOS simulator and Android device E2E runs.
 - `release-manager` skill and `scripts/bump-version.mjs` for one-command version bumps.

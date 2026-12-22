@@ -1,5 +1,5 @@
 {
-  "_comment": "Device configuration: defines devices only, not bound to any app. Use --app at runtime to select the app under test.",
+  "_comment": "Register your devices here. Devices are independent of apps; combine with --app at runtime.",
   "devices": {
     "android-phone": {
       "name": "android-phone",
@@ -16,7 +16,7 @@
       "platform": "ios",
       "kind": "device",
       "capabilities": {
-        "appium:udid": "00000000-0000000000000000",
+        "appium:udid": "",
         "appium:xcodeOrgId": "",
         "appium:xcodeSigningId": "iPhone Developer"
       }

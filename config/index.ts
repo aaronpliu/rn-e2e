@@ -2,13 +2,22 @@
  * Config loader: reads configuration from apps.json / devices.json.
  *
  * Design goal: QA adds a new app or device by editing JSON only — no code changes.
+ *
+ * Set E2E_ROOT to run the framework against an external app project directory:
+ *   E2E_ROOT=/path/to/my-app-tests npm run test:android -- --app myapp
+ * E2E_ROOT defaults to process.cwd().
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AppConfig, DeviceConfig } from '../src/types.ts';
 
+/** Root of the active test project (config/, locators/, scenarios/, apps/, artifacts/) */
+export function projectRoot(): string {
+  return resolve(process.env.E2E_ROOT ?? process.cwd());
+}
+
 function loadJson<T>(file: string): T {
-  const path = resolve(process.cwd(), 'config', file);
+  const path = resolve(projectRoot(), 'config', file);
   if (!existsSync(path)) throw new Error(`Config file not found: ${path}`);
   return JSON.parse(readFileSync(path, 'utf-8')) as T;
 }
@@ -54,11 +63,11 @@ export function loadDevices(): Record<string, DeviceConfig> {
   return result;
 }
 
-/** Resolve an app's install package path for a platform (relative path → absolute path) */
+/** Resolve an app's install package path for a platform (relative to project root → absolute path) */
 export function resolveAppFile(app: AppConfig, platform: 'ios' | 'android'): string | undefined {
   const file = app.appFile?.[platform];
   if (!file) return undefined;
-  const path = resolve(process.cwd(), file);
+  const path = resolve(projectRoot(), file);
   if (!existsSync(path)) {
     console.warn(`⚠️ Install package for ${app.name} (${platform}) not found: ${path}`);
   }

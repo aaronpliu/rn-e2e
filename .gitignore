@@ -3,6 +3,7 @@ node_modules/
 dist/
 artifacts/
 .appium-home/
+.local/
 apps/*.apk
 apps/*.app
 apps/*.ipa

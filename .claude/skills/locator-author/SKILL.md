@@ -1,6 +1,6 @@
 ---
 name: locator-author
-description: Generate a page locator file (src/locators/pages/*.ts) from a QA's natural-language description of a screen, using live UI discovery. Use when a QA asks to "add a page", "define locators for the X screen", or describes elements on a screen without wanting to write TypeScript.
+description: Generate a page locator file (locators/pages/*.ts) from a QA's natural-language description of a screen, using live UI discovery. Use when a QA asks to "add a page", "define locators for the X screen", or describes elements on a screen without wanting to write TypeScript.
 ---
 
 # Locator Author
@@ -47,7 +47,7 @@ Turn a QA's plain-language description of a screen into a page locator file —
    the best candidate (prefer actionable elements with stable IDs; disambiguate shared
    IDs with `content-desc`).
 4. **Call `npm run locators`** to see existing names/pages and avoid duplicates.
-5. **Write `src/locators/pages/<page>.ts`** using the template below. The file is
+5. **Write `locators/pages/<page>.ts`** using the template below. The file is
    auto-loaded by `src/locators/index.ts` — no index edit needed.
 6. **Validate**: `npm run typecheck` and `npm run locators` (the new page and names appear).
 7. Show the user the generated file and explain any assumptions. Do not commit unless asked.

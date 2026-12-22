@@ -8,7 +8,6 @@
     "test": "tsx src/cli.ts run",
     "test:ios": "tsx src/cli.ts run --device ios-sim",
     "test:android": "tsx src/cli.ts run --device android-phone",
-    "test:lexue": "tsx src/cli.ts run --app lexue --device android-phone",
     "typecheck": "tsc --noEmit",
     "doctor": "tsx src/cli.ts doctor",
     "release:patch": "node scripts/bump-version.mjs patch",
@@ -31,5 +30,8 @@
   },
   "engines": {
     "node": ">=20.19.0"
+  },
+  "imports": {
+    "#framework/*": "./src/*"
   }
 }
