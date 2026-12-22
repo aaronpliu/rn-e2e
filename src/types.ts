@@ -107,4 +107,6 @@ export interface ScenarioResult {
   status: 'passed' | 'failed';
   durationMs: number;
   steps: StepResult[];
+  /** Number of attempts made (1 = no retries) */
+  attempts?: number;
 }

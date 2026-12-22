@@ -140,6 +140,7 @@ async function main(): Promise<void> {
   const engineName = arg('engine', 'appium')!;
   const featureFilter = arg('feature');
   const tagFilter = arg('tag');
+  const retry = Math.max(0, Number(arg('retry', '0') ?? 0));
   const app = appKey ? apps[appKey] : undefined;
   const device = devices[deviceName];
   if (!appKey) {
@@ -174,37 +175,48 @@ async function main(): Promise<void> {
   }
 
   for (const def of scenarioDefs) {
-    const engine = createEngine(def.engine ?? engineName);
     const start = Date.now();
-    console.log(`\n▶ ${def.feature ? `[${def.feature}] ` : ''}${def.name} [${app.name} / ${engine.name} / ${device.name}]`);
-    try {
-      await engine.start({ device, app });
-      const steps = await runScenario(def, engine, artifactDir, { throwOnError: false });
-      const failedStep = steps.find((s) => s.status === 'failed');
-      results.push({
-        name: def.name,
-        device: device.name,
-        engine: engine.name,
-        status: failedStep ? 'failed' : 'passed',
-        durationMs: Date.now() - start,
-        steps,
-      });
-      if (failedStep) console.error(`  ❌ Failed at "${failedStep.name}": ${failedStep.error}`);
-      else console.log(`  ✅ Passed (${steps.length} steps)`);
-    } catch (error) {
-      const stepFailure = error instanceof Error ? error.message : String(error);
-      results.push({
-        name: def.name,
-        device: device.name,
-        engine: engine.name,
-        status: 'failed',
-        durationMs: Date.now() - start,
-        steps: [{ name: 'Scenario setup failed', status: 'failed', durationMs: 0, error: stepFailure }],
-      });
-      console.error(`  ❌ Failed: ${stepFailure}`);
-    } finally {
-      await engine.stop().catch(() => {});
+    let lastResult: ScenarioResult | undefined;
+    let attempts = 0;
+
+    for (let attempt = 0; attempt <= retry; attempt++) {
+      attempts = attempt + 1;
+      const engine = createEngine(def.engine ?? engineName);
+      const suffix = attempt > 0 ? ` (retry ${attempt}/${retry})` : '';
+      console.log(`\n▶ ${def.feature ? `[${def.feature}] ` : ''}${def.name} [${app.name} / ${engine.name} / ${device.name}]${suffix}`);
+      try {
+        await engine.start({ device, app });
+        const steps = await runScenario(def, engine, artifactDir, { throwOnError: false });
+        const failedStep = steps.find((s) => s.status === 'failed');
+        lastResult = {
+          name: def.name,
+          device: device.name,
+          engine: engine.name,
+          status: failedStep ? 'failed' : 'passed',
+          durationMs: Date.now() - start,
+          steps,
+          attempts,
+        };
+        if (failedStep) console.error(`  ❌ Failed at "${failedStep.name}": ${failedStep.error}`);
+        else console.log(`  ✅ Passed (${steps.length} steps)`);
+      } catch (error) {
+        const stepFailure = error instanceof Error ? error.message : String(error);
+        lastResult = {
+          name: def.name,
+          device: device.name,
+          engine: engine.name,
+          status: 'failed',
+          durationMs: Date.now() - start,
+          steps: [{ name: 'Scenario setup failed', status: 'failed', durationMs: 0, error: stepFailure }],
+          attempts,
+        };
+        console.error(`  ❌ Failed: ${stepFailure}`);
+      } finally {
+        await engine.stop().catch(() => {});
+      }
+      if (lastResult.status === 'passed') break;
     }
+    if (lastResult) results.push(lastResult);
   }
 
   const junit = writeJUnit(results, artifactDir);
