@@ -1,0 +1,28 @@
+{
+  "_comment": "Copy this file to config/apps.json and replace the values with your own apps. Keys under \"apps\" are the app keys you pass to --app. Delete entries you don't need. Lines starting with \"_\" are ignored by the loader.",
+  "apps": {
+    "myapp": {
+      "name": "My App",
+      "appId": {
+        "android": "com.example.myapp",
+        "ios": "com.example.myapp"
+      },
+      "appFile": {
+        "android": "apps/myapp-debug.apk",
+        "ios": "apps/myapp.app"
+      },
+      "backend": "http://10.0.2.2:3000",
+      "description": "Optional human-readable description"
+    },
+    "secondapp": {
+      "name": "Second App",
+      "appId": {
+        "android": "com.example.secondapp",
+        "ios": "com.example.secondapp"
+      },
+      "appFile": {
+        "android": "apps/secondapp-debug.apk"
+      }
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "_comment": "Copy to config/devices.json to add/override devices. Devices are independent of apps; combine with --app at runtime. Keys starting with \"_\" are ignored.",
+  "devices": {
+    "android-phone": {
+      "name": "android-phone",
+      "platform": "android",
+      "kind": "device"
+    },
+    "android-emulator": {
+      "name": "android-emulator",
+      "platform": "android",
+      "kind": "emulator"
+    },
+    "ios-phone": {
+      "name": "ios-phone",
+      "platform": "ios",
+      "kind": "device",
+      "capabilities": {
+        "appium:udid": "00000000-0000000000000000",
+        "appium:xcodeOrgId": "YOUR_TEAM_ID",
+        "appium:xcodeSigningId": "iPhone Developer"
+      }
+    },
+    "ios-sim": {
+      "name": "ios-sim",
+      "platform": "ios",
+      "kind": "simulator"
+    }
+  }
+}

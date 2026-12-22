@@ -69,18 +69,45 @@ npm install
 npm run doctor        # check environment
 ```
 
-1. Register your app in `config/apps.json`:
+1. Register your app in `config/apps.json`. Start from the documented template
+   [config/apps.example.json](config/apps.example.json) (and
+   [config/devices.example.json](config/devices.example.json) for devices):
+   ```bash
+   cp config/apps.example.json config/apps.json
+   cp config/devices.example.json config/devices.json
+   ```
+   Then edit `config/apps.json` — every app is keyed by an app key you pass to `--app`:
    ```json
    {
      "apps": {
        "myapp": {
          "name": "My App",
-         "appId": { "android": "com.example.myapp", "ios": "com.example.myapp" },
-         "appFile": { "android": "apps/myapp-debug.apk" }
+         "appId": {
+           "android": "com.example.myapp",
+           "ios": "com.example.myapp"
+         },
+         "appFile": {
+           "android": "apps/myapp-debug.apk"
+         },
+         "backend": "http://10.0.2.2:3000",
+         "description": "Optional description"
        }
      }
    }
    ```
+   Field reference:
+
+   | Field | Required | Meaning |
+   |---|---|---|
+   | `appId.android` | ✅ | Android package name (`adb shell pm list packages -3`) |
+   | `appId.ios` | ✅ | iOS bundle identifier (Xcode → Target → Bundle Identifier) |
+   | `appFile.android` | optional | APK path relative to project root / `E2E_ROOT`; omit to use the already-installed app |
+   | `appFile.ios` | optional | `.app` / `.ipa` path; omit to use the already-installed app |
+   | `name` | ✅ | Human-readable name shown in logs |
+   | `backend` / `description` | optional | Informational only |
+
+   Keys starting with `_` are ignored, so you can keep comments/guides inside the JSON.
+   Add multiple entries under `"apps"` to test multiple apps with one framework.
 2. Put your APK in `apps/`, connect a real device (`adb devices`).
 3. Start Appium 4: `npx appium --base-path /` (install driver once: `npx appium driver install uiautomator2`; for iOS: `npx appium driver install xcuitest`).
 4. Run: `npm run test:android -- --app myapp --device android-phone`
