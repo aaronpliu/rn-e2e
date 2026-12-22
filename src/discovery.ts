@@ -114,7 +114,7 @@ export async function discoverIos(
   appFile?: string,
 ): Promise<DiscoveredElement[]> {
   const { remote } = await import('webdriverio');
-  const { resolveAppFile } = await import('../config/index.js');
+  const { resolveAppFile } = await import('../config/index.ts');
   const file = appFile ?? resolveAppFile(app, 'ios');
   const caps: Record<string, unknown> = {
     platformName: 'iOS',

@@ -78,7 +78,7 @@ async function main(): Promise<void> {
     let elements;
     if (platform === 'android') {
       // --serial sets the real ADB serial; otherwise ADB auto-detects the connected device
-      const { discoverAndroid } = await import('./discovery.js');
+      const { discoverAndroid } = await import('./discovery.ts');
       elements = discoverAndroid(serial);
     } else {
       if (!app) {
@@ -86,10 +86,10 @@ async function main(): Promise<void> {
         process.exitCode = 2;
         return;
       }
-      const { discoverIos } = await import('./discovery.js');
+      const { discoverIos } = await import('./discovery.ts');
       elements = await discoverIos(device, app);
     }
-    const { matchElements, formatElements } = await import('./discovery.js');
+    const { matchElements, formatElements } = await import('./discovery.ts');
     const shown = query ? matchElements(elements, query) : elements;
     console.log(`Discovered ${elements.length} elements${query ? `, ${shown.length} match "${query}"` : ''}:\n`);
     console.log(formatElements(shown));
