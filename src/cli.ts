@@ -179,16 +179,18 @@ async function main(): Promise<void> {
     console.log(`\n▶ ${def.feature ? `[${def.feature}] ` : ''}${def.name} [${app.name} / ${engine.name} / ${device.name}]`);
     try {
       await engine.start({ device, app });
-      const steps = await runScenario(def, engine, artifactDir);
+      const steps = await runScenario(def, engine, artifactDir, { throwOnError: false });
+      const failedStep = steps.find((s) => s.status === 'failed');
       results.push({
         name: def.name,
         device: device.name,
         engine: engine.name,
-        status: 'passed',
+        status: failedStep ? 'failed' : 'passed',
         durationMs: Date.now() - start,
         steps,
       });
-      console.log(`  ✅ Passed (${steps.length} steps)`);
+      if (failedStep) console.error(`  ❌ Failed at "${failedStep.name}": ${failedStep.error}`);
+      else console.log(`  ✅ Passed (${steps.length} steps)`);
     } catch (error) {
       const stepFailure = error instanceof Error ? error.message : String(error);
       results.push({
@@ -197,7 +199,7 @@ async function main(): Promise<void> {
         engine: engine.name,
         status: 'failed',
         durationMs: Date.now() - start,
-        steps: [{ name: 'Scenario failed', status: 'failed', durationMs: 0, error: stepFailure }],
+        steps: [{ name: 'Scenario setup failed', status: 'failed', durationMs: 0, error: stepFailure }],
       });
       console.error(`  ❌ Failed: ${stepFailure}`);
     } finally {

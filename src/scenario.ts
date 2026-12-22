@@ -19,6 +19,13 @@
 
 import type { Engine, StepResult } from './types.ts';
 
+/** Internal signal used to stop a scenario after a failed step was already recorded. */
+class StepFailedSignal extends Error {
+  constructor() {
+    super('step failed');
+  }
+}
+
 export interface TestContext {
   /** Tap an element by logical name */
   tap(logicalName: string): Promise<void>;
@@ -107,12 +114,18 @@ export function applyFeatureToLastRegistered(beforeCount: number, feature: strin
   }
 }
 
-/** Run a single scenario and return per-step results (including screenshot evidence) */
+/**
+ * Run a single scenario and return per-step results (including screenshot evidence).
+ * By default a failed step throws after recording it; pass `throwOnError: false` to
+ * receive the full partial step list (used by the CLI for accurate reporting).
+ */
 export async function runScenario(
   def: ScenarioDefinition,
   engine: Engine,
   artifactDir: string,
+  options: { throwOnError?: boolean } = {},
 ): Promise<StepResult[]> {
+  const throwOnError = options.throwOnError ?? true;
   const steps: StepResult[] = [];
   let stepIndex = 0;
 
@@ -143,7 +156,8 @@ export async function runScenario(
         error: error instanceof Error ? error.message : String(error),
         screenshot,
       });
-      throw error;
+      if (throwOnError) throw error;
+      throw new StepFailedSignal();
     } finally {
       stepIndex++;
     }
@@ -204,6 +218,10 @@ export async function runScenario(
       }),
   };
 
-  await def.fn(t);
+  try {
+    await def.fn(t);
+  } catch (error) {
+    if (!(error instanceof StepFailedSignal)) throw error;
+  }
   return steps;
 }
