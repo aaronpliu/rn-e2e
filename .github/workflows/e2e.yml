@@ -5,23 +5,34 @@ on:
   workflow_dispatch:
 
 jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install deps
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Check NL spec / generated scenario sync
+        run: npm run gen:scenarios
+
   e2e-ios-sim:
     # iOS simulators require macOS; real iOS devices need a self-hosted runner + WDA signing
     runs-on: macos-14
-    defaults:
-      run:
-        working-directory: rn-e2e
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22' # required by Appium 4 / XCUITest 13.x
-      - name: Install Appium 4
-        run: npm install -g appium@4 && appium driver install xcuitest && appium driver install uiautomator2
-      - name: Install deps
-        run: npm install --cache ./.npm-cache
+      - name: Install deps (includes Appium 4 locally)
+        run: npm ci
+      - name: Install XCUITest driver
+        run: npx appium driver install xcuitest
       - name: Start Appium
-        run: appium --base-path / &
+        run: npx appium --base-path / &
       - name: Run iOS simulator suite
         run: npm run test:ios -- --app lexue
       - name: Upload report & evidence
@@ -29,25 +40,22 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: e2e-ios-report
-          path: rn-e2e/artifacts/
+          path: artifacts/
 
   e2e-android-device:
     # Android real device: self-hosted runner (USB) or a cloud device farm
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: rn-e2e
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install Appium 4
-        run: npm install -g appium@4 && appium driver install uiautomator2
-      - name: Install deps
-        run: npm install --cache ./.npm-cache
+      - name: Install deps (includes Appium 4 locally)
+        run: npm ci
+      - name: Install UiAutomator2 driver
+        run: npx appium driver install uiautomator2
       - name: Start Appium
-        run: appium --base-path / &
+        run: npx appium --base-path / &
       - name: Run Android suite
         run: npm run test:android -- --app lexue
       - name: Upload report & evidence
@@ -55,4 +63,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: e2e-android-report
-          path: rn-e2e/artifacts/
+          path: artifacts/
