@@ -194,101 +194,119 @@ async function main(): Promise<void> {
 
   ensureConfig();
   const appKey = arg('app')!;
-  const deviceName = arg('device', 'ios-sim')!;
   const engineName = arg('engine', 'appium')!;
   const featureFilter = arg('feature');
   const tagFilter = arg('tag');
+  const nameFilter = arg('filter');
   const retry = Math.max(0, Number(arg('retry', '0') ?? 0));
   const trace = process.argv.includes('--trace');
   const noReset = !process.argv.includes('--reset');
+  const dryRun = process.argv.includes('--dry-run');
+
+  // Collect repeated --device values, or --shards N to pick N devices from config.
+  const deviceArgs: string[] = [];
+  for (let i = 2; i < process.argv.length - 1; i++) {
+    if (process.argv[i] === '--device') deviceArgs.push(process.argv[i + 1]);
+  }
+  const shards = Number(arg('shards', '0') ?? 0);
+  let deviceNames: string[];
+  if (deviceArgs.length > 0) {
+    deviceNames = deviceArgs;
+  } else if (shards > 0) {
+    deviceNames = Object.keys(devices).slice(0, shards);
+  } else {
+    deviceNames = [arg('device', 'ios-sim')!];
+  }
+
+  const missing = deviceNames.filter((d) => !devices[d]);
+  if (missing.length > 0) {
+    console.error(`Unregistered device(s): ${missing.join(', ')}. Available: ${Object.keys(devices).join(', ')}`);
+    process.exitCode = 2;
+    return;
+  }
+
   const app = appKey ? apps[appKey] : undefined;
-  const device = devices[deviceName];
-  if (!appKey) {
-    console.error(`Specify the app under test with --app. Available: ${Object.keys(apps).join(', ')}`);
-    process.exitCode = 2;
-    return;
-  }
-  if (!app) {
-    console.error(`Unregistered app "${appKey}". Available: ${Object.keys(apps).join(', ')}`);
-    process.exitCode = 2;
-    return;
-  }
-  if (!device) {
-    console.error(`Unregistered device "${deviceName}". Available: ${Object.keys(devices).join(', ')}`);
+  if (!appKey || !app) {
+    console.error(`Specify a registered app with --app. Available: ${Object.keys(apps).join(', ')}`);
     process.exitCode = 2;
     return;
   }
 
-  const runId = arg('run-id') ?? `${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`;
-  const artifactDir = resolve(projectRoot(), `artifacts/${appKey}/${deviceName}/${runId}`);
-  mkdirSync(artifactDir, { recursive: true });
-
-  const results: ScenarioResult[] = [];
-  // Filter by app, feature folder, and tag
+  // Filter scenarios by app, feature, tag, and name substring
   const scenarioDefs = getScenarios().filter((s) => {
     if (s.app && s.app !== appKey) return false;
     if (featureFilter && s.feature !== featureFilter) return false;
     if (tagFilter && !(s.tags ?? []).includes(tagFilter)) return false;
+    if (nameFilter && !s.name.toLowerCase().includes(nameFilter.toLowerCase())) return false;
     return true;
   });
-  if (scenarioDefs.length === 0) {
-    console.warn(`No scenario matches the filters (app=${appKey}${featureFilter ? `, feature=${featureFilter}` : ''}${tagFilter ? `, tag=${tagFilter}` : ''}).`);
+
+  if (dryRun) {
+    console.log(`Dry run: ${scenarioDefs.length} scenario(s) on ${deviceNames.length} device(s): ${deviceNames.join(', ')}`);
+    for (const s of scenarioDefs) console.log(`  • ${s.feature ? `[${s.feature}] ` : ''}${s.name}`);
+    return;
   }
 
-  const hookBase = {
-    appKey,
-    runId,
-    artifactDir,
-    devices: [deviceName], // extended by 3B multi-device
-  };
+  const runId = arg('run-id') ?? `${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`;
+  const artifactDir = resolve(projectRoot(), `artifacts/${appKey}/${runId}`);
+  mkdirSync(artifactDir, { recursive: true });
+  console.log(`Run ID: ${runId} · App: ${app.name} · Devices: ${deviceNames.join(', ')} · Scenarios: ${scenarioDefs.length}`);
+
+  const hookBase = { appKey, runId, artifactDir, devices: deviceNames };
   await runBeforeAll(hookBase);
 
-  for (const def of scenarioDefs) {
-    const start = Date.now();
-    let lastResult: ScenarioResult | undefined;
-    let attempts = 0;
-
-    for (let attempt = 0; attempt <= retry; attempt++) {
-      attempts = attempt + 1;
-      const engine = createEngine(def.engine ?? engineName);
-      const suffix = attempt > 0 ? ` (retry ${attempt}/${retry})` : '';
-      console.log(`\n▶ ${def.feature ? `[${def.feature}] ` : ''}${def.name} [${app.name} / ${engine.name} / ${device.name}]${suffix}`);
-      try {
-        await engine.start({ device, app, noReset });
-        const steps = await runScenario(def, engine, artifactDir, { throwOnError: false, trace });
-        const failedStep = steps.find((s) => s.status === 'failed');
-        lastResult = {
-          name: def.name,
-          device: device.name,
-          engine: engine.name,
-          status: failedStep ? 'failed' : 'passed',
-          durationMs: Date.now() - start,
-          steps,
-          attempts,
-          feature: def.feature,
-        };
-        if (failedStep) console.error(`  ❌ Failed at "${failedStep.name}": ${failedStep.error}`);
-        else console.log(`  ✅ Passed (${steps.length} steps)`);
-      } catch (error) {
-        const stepFailure = error instanceof Error ? error.message : String(error);
-        lastResult = {
-          name: def.name,
-          device: device.name,
-          engine: engine.name,
-          status: 'failed',
-          durationMs: Date.now() - start,
-          steps: [{ name: 'Scenario setup failed', status: 'failed', durationMs: 0, error: stepFailure }],
-          attempts,
-          feature: def.feature,
-        };
-        console.error(`  ❌ Failed: ${stepFailure}`);
-      } finally {
-        await engine.stop().catch(() => {});
+  /** Run a subset of scenarios assigned to one device (worker). */
+  const runWorker = async (deviceName: string, assigned: typeof scenarioDefs): Promise<ScenarioResult[]> => {
+    const device = devices[deviceName];
+    const deviceArtifactDir = resolve(artifactDir, deviceName);
+    mkdirSync(deviceArtifactDir, { recursive: true });
+    const out: ScenarioResult[] = [];
+    for (const def of assigned) {
+      const start = Date.now();
+      let lastResult: ScenarioResult | undefined;
+      let attempts = 0;
+      for (let attempt = 0; attempt <= retry; attempt++) {
+        attempts = attempt + 1;
+        const engine = createEngine(def.engine ?? engineName);
+        const suffix = attempt > 0 ? ` (retry ${attempt}/${retry})` : '';
+        console.log(`\n▶ ${def.feature ? `[${def.feature}] ` : ''}${def.name} [${app.name} / ${engine.name} / ${device.name}]${suffix}`);
+        try {
+          await engine.start({ device, app, noReset });
+          const steps = await runScenario(def, engine, deviceArtifactDir, { throwOnError: false, trace });
+          const failedStep = steps.find((s) => s.status === 'failed');
+          lastResult = {
+            name: def.name, device: device.name, engine: engine.name,
+            status: failedStep ? 'failed' : 'passed', durationMs: Date.now() - start,
+            steps, attempts, feature: def.feature,
+          };
+          if (failedStep) console.error(`  ❌ Failed at "${failedStep.name}": ${failedStep.error}`);
+          else console.log(`  ✅ Passed (${steps.length} steps)`);
+        } catch (error) {
+          const stepFailure = error instanceof Error ? error.message : String(error);
+          lastResult = {
+            name: def.name, device: device.name, engine: engine.name,
+            status: 'failed', durationMs: Date.now() - start,
+            steps: [{ name: 'Scenario setup failed', status: 'failed', durationMs: 0, error: stepFailure }],
+            attempts, feature: def.feature,
+          };
+          console.error(`  ❌ Failed: ${stepFailure}`);
+        } finally {
+          await engine.stop().catch(() => {});
+        }
+        if (lastResult.status === 'passed') break;
       }
-      if (lastResult.status === 'passed') break;
+      if (lastResult) out.push(lastResult);
     }
-    if (lastResult) results.push(lastResult);
-  }
+    return out;
+  };
+
+  // Round-robin distribute scenarios across devices; run workers in parallel
+  const buckets: (typeof scenarioDefs)[] = deviceNames.map(() => []);
+  scenarioDefs.forEach((def, i) => buckets[i % buckets.length].push(def));
+  const workerResults = await Promise.all(
+    deviceNames.map((name, i) => runWorker(name, buckets[i])),
+  );
+  const results = workerResults.flat();
 
   const junit = writeJUnit(results, artifactDir);
   const html = writeHtml(results, artifactDir);
