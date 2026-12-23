@@ -148,4 +148,6 @@ export interface ScenarioResult {
   steps: StepResult[];
   /** Number of attempts made (1 = no retries) */
   attempts?: number;
+  /** Feature folder (used as JUnit classname) */
+  feature?: string;
 }

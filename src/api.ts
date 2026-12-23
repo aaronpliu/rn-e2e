@@ -36,6 +36,9 @@ export interface ApiCallOptions {
   retries?: number;
 }
 
+/** Registry of resolved secret values, used to redact them from error messages. */
+const knownSecrets = new Set<string>();
+
 /** Resolve ${VAR} placeholders from environment variables (throws if missing). */
 export function resolveSecret(value: string): string {
   return value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, name: string) => {
@@ -43,8 +46,18 @@ export function resolveSecret(value: string): string {
     if (v === undefined || v === '') {
       throw new Error(`Missing environment variable "${name}" referenced in API config.`);
     }
+    if (v.length >= 4) knownSecrets.add(v);
     return v;
   });
+}
+
+/** Redact known secrets and sensitive URL query values from a string before logging. */
+function redact(text: string): string {
+  let out = text.replace(/([?&](?:token|api_key|apikey|access_token|key|password)=)[^&\s"']+/gi, '$1***');
+  for (const s of knownSecrets) {
+    if (s.length >= 4) out = out.split(s).join('***');
+  }
+  return out;
 }
 
 /** Substitute ${var} placeholders in a URL path or body from provided params. */
@@ -155,7 +168,7 @@ export class ApiClient {
             this.sessionTokens.delete(group);
           }
           throw new Error(
-            `API ${method} ${url} failed (${response.status}): ${typeof data === 'string' ? data : JSON.stringify(data)}`,
+            redact(`API ${method} ${url} failed (${response.status}): ${typeof data === 'string' ? data : JSON.stringify(data)}`),
           );
         }
         return { status: response.status, ok: true, data, headers: response.headers };
@@ -166,7 +179,7 @@ export class ApiClient {
         clearTimeout(timer);
       }
     }
-    throw lastError instanceof Error ? lastError : new Error(String(lastError));
+    throw new Error(redact(lastError instanceof Error ? lastError.message : String(lastError)));
   }
 
   /** Convenience methods */
@@ -258,7 +271,7 @@ export class ApiClient {
               signal: controller.signal,
             });
             if (!res.ok) {
-              throw new Error(`API session login failed (${res.status}): ${await res.text()}`);
+              throw new Error(redact(`API session login failed (${res.status}): ${await res.text()}`));
             }
             const json = (await res.json()) as unknown;
             const extracted = getByPath(json, auth.tokenPath ?? 'token');

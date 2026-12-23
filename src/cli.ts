@@ -265,6 +265,7 @@ async function main(): Promise<void> {
           durationMs: Date.now() - start,
           steps,
           attempts,
+          feature: def.feature,
         };
         if (failedStep) console.error(`  ❌ Failed at "${failedStep.name}": ${failedStep.error}`);
         else console.log(`  ✅ Passed (${steps.length} steps)`);
@@ -278,6 +279,7 @@ async function main(): Promise<void> {
           durationMs: Date.now() - start,
           steps: [{ name: 'Scenario setup failed', status: 'failed', durationMs: 0, error: stepFailure }],
           attempts,
+          feature: def.feature,
         };
         console.error(`  ❌ Failed: ${stepFailure}`);
       } finally {

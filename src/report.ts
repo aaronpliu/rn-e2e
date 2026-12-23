@@ -14,22 +14,23 @@ function escapeXml(s: string): string {
 export function writeJUnit(results: ScenarioResult[], outDir: string): string {
   mkdirSync(outDir, { recursive: true });
   const failures = results.filter((r) => r.status === 'failed').length;
+  // Standard JUnit: one <testcase> per scenario, with step details in <system-out>
+  // and any failed step in <failure>. Compatible with all CI parsers.
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<testsuites tests="${results.length}" failures="${failures}">`,
-    `<testsuite name="rn-e2e" tests="${results.length}" failures="${failures}">`,
+    `  <testsuite name="rn-e2e" tests="${results.length}" failures="${failures}">`,
     ...results.map((r) => {
-      const body = r.steps
-        .map((s) => {
-          const fail = s.status === 'failed'
-            ? `\n        <failure message="${escapeXml(s.error ?? '')}">${escapeXml(s.error ?? '')}</failure>`
-            : '';
-          return `      <testcase name="${escapeXml(s.name)}" time="${(s.durationMs / 1000).toFixed(2)}">${fail}\n      </testcase>`;
-        })
+      const failedStep = r.steps.find((s) => s.status === 'failed');
+      const stepLog = r.steps
+        .map((s) => `${s.status === 'passed' ? '✓' : '✗'} ${s.name} (${(s.durationMs / 1000).toFixed(2)}s)`)
         .join('\n');
-      return `    <testsuite name="${escapeXml(r.name)}" tests="${r.steps.length}">\n${body}\n    </testsuite>`;
+      const failure = failedStep
+        ? `\n      <failure message="${escapeXml(failedStep.error ?? '')}">${escapeXml(failedStep.error ?? '')}</failure>`
+        : '';
+      return `    <testcase classname="${escapeXml(r.feature ?? r.device)}" name="${escapeXml(r.name)}" time="${(r.durationMs / 1000).toFixed(2)}">${failure}\n      <system-out>${escapeXml(stepLog)}</system-out>\n    </testcase>`;
     }),
-    '</testsuite>',
+    '  </testsuite>',
     '</testsuites>',
   ].join('\n');
   const path = `${outDir}/junit.xml`;
