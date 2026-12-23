@@ -73,6 +73,22 @@ ul{line-height:1.8}section{border-bottom:1px solid #eee;padding:1rem 0}</style><
   return path;
 }
 
+/** Machine-readable JSON report for dashboards and third-party reporting. */
+export function writeJson(results: ScenarioResult[], outDir: string): string {
+  mkdirSync(outDir, { recursive: true });
+  const passed = results.filter((r) => r.status === 'passed').length;
+  const payload = {
+    generatedAt: new Date().toISOString(),
+    total: results.length,
+    passed,
+    failed: results.length - passed,
+    results,
+  };
+  const path = `${outDir}/report.json`;
+  writeFileSync(path, JSON.stringify(payload, null, 2));
+  return path;
+}
+
 function escapeHtml(s: string): string {
   return s.replace(/[<>&"]/g, (c) =>
     ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c] ?? c,

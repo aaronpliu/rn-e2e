@@ -8,7 +8,7 @@ import { relative, resolve, sep } from 'node:path';
 import { loadApps, loadDevices, projectRoot } from '../config/index.ts';
 import { applyFeatureToLastRegistered, getScenarios, runScenario } from './scenario.ts';
 import { createEngine, engines } from './engines/Engine.ts';
-import { writeHtml, writeJUnit } from './report.ts';
+import { writeHtml, writeJson, writeJUnit } from './report.ts';
 import type { ScenarioResult } from './types.ts';
 
 // Load config lazily so `doctor` works even before the user registers an app.
@@ -214,7 +214,8 @@ async function main(): Promise<void> {
     return;
   }
 
-  const artifactDir = resolve(projectRoot(), `artifacts/${appKey}/${deviceName}`);
+  const runId = arg('run-id') ?? `${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`;
+  const artifactDir = resolve(projectRoot(), `artifacts/${appKey}/${deviceName}/${runId}`);
   mkdirSync(artifactDir, { recursive: true });
 
   const results: ScenarioResult[] = [];
@@ -276,8 +277,10 @@ async function main(): Promise<void> {
 
   const junit = writeJUnit(results, artifactDir);
   const html = writeHtml(results, artifactDir);
+  const json = writeJson(results, artifactDir);
   const failed = results.filter((r) => r.status === 'failed').length;
-  console.log(`\nReports: ${junit}\n         ${html}`);
+  console.log(`\nRun ID: ${runId}`);
+  console.log(`Reports: ${junit}\n         ${html}\n         ${json}`);
   console.log(`\nTotal: ${results.length} scenarios, ${failed} failed`);
   if (failed > 0) process.exitCode = 1;
 }
