@@ -101,7 +101,9 @@ export class ApiClient {
   static loadConfig(): ApiConfig {
     const path = resolve(projectRoot(), 'config', 'api.json');
     if (!existsSync(path)) return { endpoints: {} };
-    const raw = JSON.parse(readFileSync(path, 'utf-8')) as ApiConfig;
+    const text = readFileSync(path, 'utf-8').trim();
+    if (!text) return { endpoints: {} };
+    const raw = JSON.parse(text) as ApiConfig;
     return {
       defaultTimeoutMs: raw.defaultTimeoutMs ?? 15000,
       defaultRetries: raw.defaultRetries ?? 1,
