@@ -353,9 +353,37 @@ reserved: `maestro`, `detox`, `agentDevice`.
 | `npm run list` | List scenarios by feature |
 | `npm run discover` | Live UI-tree discovery (`--platform`, `--match`, `--serial`) |
 | `npm run api` | Standalone API call (`--endpoint`, `--body`, `--param`, `--method`) |
+| `npm run appium:start` / `appium:install` | Start local Appium 4 / install drivers |
+| `npm run test:android -- --dry-run` | Preview matching scenarios without running |
+| `npm run test:android -- --filter <text>` | Run scenarios whose name contains `<text>` |
 | `npm run gen:scenarios` | Check NL spec / generated scenario sync |
 | `npm run test:android` / `test:ios` | Run tests (`--app`, `--device`, `--feature`, `--tag`, `--retry N`, `--trace`) |
 | `npm run release:patch\|minor\|major` | Bump version via the release-manager skill |
+
+### Phone-farm / multi-device execution
+
+Run scenarios in parallel across multiple real devices:
+
+```bash
+# Explicit device list (each must be registered in config/devices.json)
+npm run test:android -- --app myapp --device phone-1 --device phone-2 --device phone-3
+
+# Or pick the first N devices from config/devices.json
+npm run test:android -- --app myapp --shards 3 --reset
+```
+
+Scenarios are distributed round-robin across devices, each with its own Appium session and
+artifact folder: `artifacts/<app>/<runId>/<device>/`. `--reset` sets `appium:noReset=false`
+for a clean install per session (recommended for CI / phone farms). Reports (JUnit, HTML,
+JSON) are unified across all devices.
+
+Other CI features:
+- `--run-id <id>` sets a deterministic artifact folder; otherwise a timestamp+PID is used (no overwrites).
+- `--retry N` retries failed scenarios (new session each attempt).
+- `--trace` captures a screenshot after every step.
+- `scenarios/hooks.ts` can register global `beforeAll` / `afterAll` hooks (e.g. seed data, push final results via `t.api` / `ApiClient`).
+- `report.json` provides a machine-readable summary for dashboards.
+- API errors redact `${ENV_VAR}` secrets and sensitive query parameters.
 
 CI: `.github/workflows/e2e.yml` runs typecheck + NL sync checks, then iOS simulator and
 Android suites using the app key from `vars.E2E_APP_KEY`. Reports are JUnit XML +

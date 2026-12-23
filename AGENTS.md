@@ -35,6 +35,9 @@ an external app test project.
 - List locators by page: `npm run locators`
 - List scenarios by feature: `npm run list`
 - Run a suite: `npm run test:android -- --app <app-key> --device android-phone`
+- Phone farm: `npm run test:android -- --app <app-key> --device phone-1 --device phone-2 --reset`
+- Preview: `npm run test:android -- --app <app-key> --dry-run` or `--filter <text>`
+- Start Appium: `npm run appium:start`
 - Standalone API call: `npm run api -- --endpoint <group.path> [--body JSON] [--param k=v]`
 - External app project: `E2E_ROOT=/path/to/project npm run test:android -- --app <app-key>`
 - Add an app: edit `config/apps.json`

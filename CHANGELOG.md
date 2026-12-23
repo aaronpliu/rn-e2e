@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Phase 3: run-ID artifact directories + `report.json`; `--reset` flag; global `beforeAll`/`afterAll` hooks (`scenarios/hooks.ts`); standard JUnit structure + API secret redaction; multi-device parallel execution (`--device` repeat / `--shards N`); `--filter` and `--dry-run`; `npm run appium:start` / `appium:install` helper.
+
+### Added
 - Unified API helper (`src/api.ts`, `t.api`, `npm run api`): named endpoints in `config/api.json`, `none`/`apiKey`/`bearer`/`session` auth with token caching, `${ENV_VAR}` secret resolution, `${var}` path/body interpolation, retries/timeout, and step reporting. Added `config/api.example.json`.
 
 ### Changed
