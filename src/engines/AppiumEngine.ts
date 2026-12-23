@@ -25,7 +25,7 @@ export class AppiumEngine implements Engine {
   private readonly findIntervalMs = Math.max(50, Number(process.env.E2E_FIND_INTERVAL_MS ?? 300));
 
   async start(pair: DeviceAppPair): Promise<void> {
-    const { device, app } = pair;
+    const { device, app, noReset } = pair;
     this.platform = device.platform;
     this.appId = app.appId[device.platform];
 
@@ -49,7 +49,7 @@ export class AppiumEngine implements Engine {
       'appium:automationName': device.platform === 'ios' ? 'XCUITest' : 'UiAutomator2',
       // Install the package if present; otherwise launch the already-installed app by appId
       'appium:app': appFile ?? appId,
-      'appium:noReset': true,
+      'appium:noReset': noReset ?? true,
       'appium:newCommandTimeout': 300,
       // ↓ RN iOS deep-tree mitigations (only meaningful on iOS)
       'appium:snapshotMaxDepth': 62,

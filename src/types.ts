@@ -76,6 +76,8 @@ export interface DeviceConfig {
 export interface DeviceAppPair {
   device: DeviceConfig;
   app: AppConfig;
+  /** Appium noReset capability: true = keep app state, false = clean install per session */
+  noReset?: boolean;
 }
 
 /**

@@ -196,6 +196,7 @@ async function main(): Promise<void> {
   const tagFilter = arg('tag');
   const retry = Math.max(0, Number(arg('retry', '0') ?? 0));
   const trace = process.argv.includes('--trace');
+  const noReset = !process.argv.includes('--reset');
   const app = appKey ? apps[appKey] : undefined;
   const device = devices[deviceName];
   if (!appKey) {
@@ -241,7 +242,7 @@ async function main(): Promise<void> {
       const suffix = attempt > 0 ? ` (retry ${attempt}/${retry})` : '';
       console.log(`\n▶ ${def.feature ? `[${def.feature}] ` : ''}${def.name} [${app.name} / ${engine.name} / ${device.name}]${suffix}`);
       try {
-        await engine.start({ device, app });
+        await engine.start({ device, app, noReset });
         const steps = await runScenario(def, engine, artifactDir, { throwOnError: false, trace });
         const failedStep = steps.find((s) => s.status === 'failed');
         lastResult = {
