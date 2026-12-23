@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Unified API helper (`src/api.ts`, `t.api`, `npm run api`): named endpoints in `config/api.json`, `none`/`apiKey`/`bearer`/`session` auth with token caching, `${ENV_VAR}` secret resolution, `${var}` path/body interpolation, retries/timeout, and step reporting. Added `config/api.example.json`.
+
 ### Changed
 - Removed all app-specific data from the framework. Apps, devices, locators, and scenarios are now fully externalized; added `E2E_ROOT` to run against an external app test project and `#framework/*` subpath imports for scenarios outside the framework root.
 

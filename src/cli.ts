@@ -62,6 +62,13 @@ async function main(): Promise<void> {
     console.log('  Project root:', projectRoot());
     console.log('  Registered engines:', Object.keys(engines).join(', '));
     try {
+      const { ApiClient } = await import('./api.ts');
+      const eps = new ApiClient().listEndpoints();
+      console.log('  API endpoints:', eps.length ? eps.join(', ') : '(none; copy config/api.example.json)');
+    } catch (e) {
+      console.log('  API config:', e instanceof Error ? e.message : String(e));
+    }
+    try {
       apps = loadApps();
       devices = loadDevices();
       console.log('  Registered apps:', Object.keys(apps).join(', '));
@@ -106,6 +113,37 @@ async function main(): Promise<void> {
     const shown = query ? matchElements(elements, query) : elements;
     console.log(`Discovered ${elements.length} elements${query ? `, ${shown.length} match "${query}"` : ''}:\n`);
     console.log(formatElements(shown));
+    return;
+  }
+
+  if (command === 'api') {
+    // Standalone API call: npm run api -- --endpoint backend.health [--body '{"x":1}']
+    const { ApiClient } = await import('./api.ts');
+    const client = new ApiClient();
+    const endpoint = arg('endpoint');
+    if (!endpoint) {
+      console.log('Configured API endpoints:', client.listEndpoints().join(', ') || '(none)');
+      process.exitCode = 2;
+      return;
+    }
+    const params: Record<string, string> = {};
+    // Collect --param key=value pairs
+    for (let i = 2; i < process.argv.length - 1; i++) {
+      if (process.argv[i] === '--param') {
+        const kv = process.argv[i + 1].split('=');
+        if (kv.length >= 2) params[kv[0]] = kv.slice(1).join('=');
+      }
+    }
+    const bodyRaw = arg('body');
+    let body: unknown;
+    if (bodyRaw) {
+      try { body = JSON.parse(bodyRaw); } catch { body = bodyRaw; }
+    }
+    const method = arg('method') as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | undefined;
+    const options = { params, ...(body !== undefined ? { body } : {}), ...(method ? { method } : {}) };
+    const res = await client.call(endpoint, options);
+    console.log(`Status: ${res.status}`);
+    console.log(typeof res.data === 'string' ? res.data : JSON.stringify(res.data, null, 2));
     return;
   }
 

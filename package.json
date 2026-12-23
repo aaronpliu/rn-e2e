@@ -16,7 +16,8 @@
     "gen:scenarios": "node scripts/gen-scenarios.mjs",
     "list": "tsx src/cli.ts list",
     "locators": "tsx src/cli.ts locators",
-    "discover": "tsx src/cli.ts discover --platform android"
+    "discover": "tsx src/cli.ts discover --platform android",
+    "api": "tsx src/cli.ts api"
   },
   "dependencies": {
     "webdriverio": "^9.12.0"

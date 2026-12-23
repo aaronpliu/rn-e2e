@@ -1,0 +1,49 @@
+{
+  "_comment": "Copy to config/api.json (or E2E_ROOT/config/api.json). Define named endpoints for test data setup, assertions, and reporting. NEVER put real secrets here — use ${ENV_VAR} placeholders resolved from environment variables.",
+  "_auth_types": {
+    "none": "No auth header",
+    "apiKey": "Adds header '<headerName>: <apiKey>' (apiKey from ${ENV_VAR} or literal)",
+    "bearer": "Adds 'Authorization: Bearer <token>' (token from ${ENV_VAR} or literal)",
+    "session": "Calls the configured login endpoint first, caches the token from the response, and reuses it for all calls to this endpoint"
+  },
+  "defaultTimeoutMs": 15000,
+  "defaultRetries": 1,
+  "endpoints": {
+    "backend": {
+      "baseUrl": "http://10.0.2.2:3000",
+      "auth": { "type": "none" },
+      "headers": { "Accept": "application/json" },
+      "paths": {
+        "health": { "method": "GET", "path": "/health" },
+        "getUser": { "method": "GET", "path": "/api/users/${userId}" },
+        "createOrder": { "method": "POST", "path": "/api/orders" }
+      }
+    },
+    "reporting": {
+      "baseUrl": "https://example.com/api",
+      "auth": {
+        "type": "apiKey",
+        "headerName": "X-API-Key",
+        "apiKey": "${REPORTING_API_KEY}"
+      },
+      "paths": {
+        "submitResult": { "method": "POST", "path": "/test-results" }
+      }
+    },
+    "secured": {
+      "baseUrl": "https://example.com/api",
+      "auth": {
+        "type": "session",
+        "loginPath": "/auth/login",
+        "loginMethod": "POST",
+        "loginBody": { "username": "${TEST_USER}", "password": "${TEST_PASSWORD}" },
+        "tokenPath": "accessToken",
+        "tokenHeader": "Authorization",
+        "tokenPrefix": "Bearer "
+      },
+      "paths": {
+        "profile": { "method": "GET", "path": "/me" }
+      }
+    }
+  }
+}

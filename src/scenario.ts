@@ -18,6 +18,19 @@
  */
 
 import type { Engine, StepResult } from './types.ts';
+import { ApiClient, type ApiCallOptions, type ApiResponse } from './api.ts';
+
+/** QA-facing API helper (unified entrance for HTTP calls inside scenarios) */
+export interface ScenarioApi {
+  /** Call a named endpoint ("group.path") or an absolute URL */
+  call(target: string, options?: ApiCallOptions): Promise<ApiResponse>;
+  get(target: string, options?: Omit<ApiCallOptions, 'body'>): Promise<ApiResponse>;
+  post(target: string, body?: unknown, options?: Omit<ApiCallOptions, 'body'>): Promise<ApiResponse>;
+  put(target: string, body?: unknown, options?: Omit<ApiCallOptions, 'body'>): Promise<ApiResponse>;
+  delete(target: string, options?: Omit<ApiCallOptions, 'body'>): Promise<ApiResponse>;
+  /** Clear cached session token(s) */
+  clearSession(group?: string): void;
+}
 
 /** Internal signal used to stop a scenario after a failed step was already recorded. */
 class StepFailedSignal extends Error {
@@ -61,6 +74,8 @@ export interface TestContext {
   restartApp(): Promise<void>;
   /** Discouraged fixed wait — use waitUntil / see instead. Escapes the Shopify guardrail on purpose. */
   UNSAFE_pause(ms: number): Promise<void>;
+  /** Unified API entrance for setup, data retrieval, and third-party reporting */
+  api: ScenarioApi;
 }
 
 export interface ScenarioOptions {
@@ -184,7 +199,29 @@ export async function runScenario(
     }
   };
 
+  const apiClient = new ApiClient();
+  /** Record an API call as a step, then return the response to the scenario. */
+  const recordApi = async <T>(
+    stepName: string,
+    fn: () => Promise<T>,
+  ): Promise<T> => {
+    let result!: T;
+    await record(stepName, async () => {
+      result = await fn();
+    });
+    return result;
+  };
+  const api: ScenarioApi = {
+    call: (target, options) => recordApi(`API call ${target}`, () => apiClient.call(target, options)),
+    get: (target, options) => recordApi(`API GET ${target}`, () => apiClient.get(target, options)),
+    post: (target, body, options) => recordApi(`API POST ${target}`, () => apiClient.post(target, body, options)),
+    put: (target, body, options) => recordApi(`API PUT ${target}`, () => apiClient.put(target, body, options)),
+    delete: (target, options) => recordApi(`API DELETE ${target}`, () => apiClient.delete(target, options)),
+    clearSession: (group) => apiClient.clearSession(group),
+  };
+
   const t: TestContext = {
+    api,
     tap: (name) => record(`Tap ${name}`, () => engine.tap(name)),
     longPress: (name) => record(`Long press ${name}`, () => engine.longPress(name)),
     type: (name, text) => record(`Type in ${name}`, () => engine.type(name, text)),

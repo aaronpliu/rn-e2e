@@ -203,9 +203,63 @@ scenario('Login succeeds', async (t) => {
 | | `dismissKeyboard()` / `openDeepLink(url)` | Hide keyboard / deep link |
 | Assertions | `see(name, expected?)` / `dontSee(name)` / `assertText(name, expected)` | Visibility + text |
 | Condition waits | `waitUntil(name)` / `waitGone(name)` | Wait for appear / disappear |
+| API | `t.api.call/get/post/put/delete(...)` | Unified HTTP entrance (see 4.6) |
 | Escape hatch | `UNSAFE_pause(ms)` | Discouraged fixed wait |
 
 Every verb is recorded as a step in JUnit / HTML reports; failures auto-capture a screenshot.
+
+### 4.6 API helper (test data, setup, third-party reporting)
+
+Not everything should be driven through the UI. Use the unified API entrance `t.api`
+to retrieve test data, seed backend state, or push results to a reporting platform:
+
+```ts
+scenario('Checkout with API setup', async (t) => {
+  const user = await t.api.get('backend.getUser', { params: { userId: 42 } });
+  await t.type('usernameField', user.data.name);
+  await t.tap('loginButton');
+  await t.see('welcomeText');
+  await t.api.post('reporting.submitResult', { body: { status: 'passed' } });
+}, { app: 'myapp' });
+```
+
+Register endpoints in `config/api.json` (start from [config/api.example.json](config/api.example.json)):
+
+```json
+{
+  "defaultTimeoutMs": 15000,
+  "defaultRetries": 1,
+  "endpoints": {
+    "backend": {
+      "baseUrl": "http://10.0.2.2:3000",
+      "auth": { "type": "none" },
+      "paths": {
+        "getUser": { "method": "GET", "path": "/api/users/${userId}" }
+      }
+    },
+    "reporting": {
+      "baseUrl": "https://example.com/api",
+      "auth": { "type": "apiKey", "headerName": "X-API-Key", "apiKey": "${REPORTING_API_KEY}" },
+      "paths": { "submitResult": { "method": "POST", "path": "/test-results" } }
+    }
+  }
+}
+```
+
+Auth types: `none`, `apiKey`, `bearer`, `session` (login once, cache token, auto-refresh on 401).
+**Never put real secrets in config** — use `${ENV_VAR}` placeholders resolved at call time.
+Path/body `${var}` placeholders are filled from `options.params`. Retries and timeout are built in.
+
+Standalone calls (outside scenarios, e.g. CI setup/reporting):
+
+```bash
+npm run api -- --endpoint backend.health
+npm run api -- --endpoint reporting.submitResult --body '{"status":"passed"}'
+npm run api -- --endpoint backend.getUser --param userId=42
+npm run api -- --endpoint https://example.com/health --method GET
+```
+
+`npm run doctor` lists configured endpoints. Every `t.api` call is recorded as a report step with its status.
 
 ### 4.3 Authoring scenarios in natural language (no code needed)
 
@@ -298,6 +352,7 @@ reserved: `maestro`, `detox`, `agentDevice`.
 | `npm run locators` | List registered locators by page |
 | `npm run list` | List scenarios by feature |
 | `npm run discover` | Live UI-tree discovery (`--platform`, `--match`, `--serial`) |
+| `npm run api` | Standalone API call (`--endpoint`, `--body`, `--param`, `--method`) |
 | `npm run gen:scenarios` | Check NL spec / generated scenario sync |
 | `npm run test:android` / `test:ios` | Run tests (`--app`, `--device`, `--feature`, `--tag`, `--retry N`, `--trace`) |
 | `npm run release:patch\|minor\|major` | Bump version via the release-manager skill |

@@ -26,6 +26,41 @@ export interface AppConfig {
   description?: string;
 }
 
+/** Auth configuration for an API endpoint group (secrets use ${ENV_VAR} placeholders) */
+export type ApiAuth =
+  | { type: 'none' }
+  | { type: 'apiKey'; headerName: string; apiKey: string }
+  | { type: 'bearer'; token: string }
+  | {
+      type: 'session';
+      loginPath: string;
+      loginMethod?: string;
+      loginBody?: Record<string, unknown>;
+      /** Dot path in the login response JSON, e.g. "accessToken" or "data.token" */
+      tokenPath?: string;
+      tokenHeader?: string;
+      tokenPrefix?: string;
+    };
+
+export interface ApiPathConfig {
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  /** Path relative to baseUrl; may contain ${var} placeholders */
+  path: string;
+}
+
+export interface ApiEndpointConfig {
+  baseUrl: string;
+  auth?: ApiAuth;
+  headers?: Record<string, string>;
+  paths?: Record<string, ApiPathConfig>;
+}
+
+export interface ApiConfig {
+  defaultTimeoutMs?: number;
+  defaultRetries?: number;
+  endpoints: Record<string, ApiEndpointConfig>;
+}
+
 /** Configuration of a logical device (simulator, emulator or real device); contains no app information */
 export interface DeviceConfig {
   /** Name referenced in scenarios, e.g. "ios-sim" / "android-phone" */

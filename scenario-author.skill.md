@@ -22,6 +22,7 @@ The AI authors the test once; CI runs only plain TypeScript with **no LLM in the
      `dismissKeyboard`, `openDeepLink`, `restartApp`
    - Assertions: `see`, `dontSee`, `assertText`
    - Condition waits: `waitUntil`, `waitGone`
+   - API: `t.api.call/get/post/put/delete` (named endpoints from `config/api.json`, never hardcoded URLs/secrets)
    - Discouraged escape hatch: `UNSAFE_pause` (avoid; prefer `waitUntil` / `see`)
    No Appium API, no selectors, no XPath in the generated file.
 2. **Use only logical names registered in `locators/pages/*.ts`.** Map the QA's words to

@@ -23,9 +23,10 @@ an external app test project.
 4. **Engines implement `Engine`** (`src/types.ts`). Register a new engine in
    `src/engines/Engine.ts`; scenario files never change.
 5. **Every action carries an assertion** (Shopify pattern) in `src/scenario.ts`.
-6. **English everywhere** in code, comments, docs, and messages. Non-English strings are
+6. **API calls use the unified entrance** `t.api` / `ApiClient` (`src/api.ts`), with endpoints in `config/api.json` and secrets via `${ENV_VAR}`. Never hardcode URLs or secrets in scenarios.
+7. **English everywhere** in code, comments, docs, and messages. Non-English strings are
    allowed ONLY as app UI test data in locators/scenarios.
-7. **Evidence first**: failures auto-capture screenshots; reports are JUnit + HTML.
+8. **Evidence first**: failures auto-capture screenshots; reports are JUnit + HTML.
 
 ## Common tasks
 
@@ -34,6 +35,7 @@ an external app test project.
 - List locators by page: `npm run locators`
 - List scenarios by feature: `npm run list`
 - Run a suite: `npm run test:android -- --app <app-key> --device android-phone`
+- Standalone API call: `npm run api -- --endpoint <group.path> [--body JSON] [--param k=v]`
 - External app project: `E2E_ROOT=/path/to/project npm run test:android -- --app <app-key>`
 - Add an app: edit `config/apps.json`
 - Add a device: edit `config/devices.json`
