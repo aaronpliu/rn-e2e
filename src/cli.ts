@@ -3,7 +3,8 @@
  *   npx tsx src/cli.ts run --app <app-key> --device android-phone --engine appium
  *   npx tsx src/cli.ts doctor
  */
-import { mkdirSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { runAfterAll, runBeforeAll } from './hooks.ts';
 import { relative, resolve, sep } from 'node:path';
 import { loadApps, loadDevices, projectRoot } from '../config/index.ts';
 import { applyFeatureToLastRegistered, getScenarios, runScenario } from './scenario.ts';
@@ -45,6 +46,9 @@ for (const file of specFiles) {
   await import(file);
   applyFeatureToLastRegistered(before, feature);
 }
+// Optional global hooks file: scenarios/hooks.ts
+const hooksFile = resolve(scenarioDir, 'hooks.ts');
+if (existsSync(hooksFile)) await import(hooksFile);
 
 function arg(name: string, fallback?: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -231,6 +235,14 @@ async function main(): Promise<void> {
     console.warn(`No scenario matches the filters (app=${appKey}${featureFilter ? `, feature=${featureFilter}` : ''}${tagFilter ? `, tag=${tagFilter}` : ''}).`);
   }
 
+  const hookBase = {
+    appKey,
+    runId,
+    artifactDir,
+    devices: [deviceName], // extended by 3B multi-device
+  };
+  await runBeforeAll(hookBase);
+
   for (const def of scenarioDefs) {
     const start = Date.now();
     let lastResult: ScenarioResult | undefined;
@@ -283,6 +295,11 @@ async function main(): Promise<void> {
   console.log(`\nRun ID: ${runId}`);
   console.log(`Reports: ${junit}\n         ${html}\n         ${json}`);
   console.log(`\nTotal: ${results.length} scenarios, ${failed} failed`);
+  await runAfterAll({
+    ...hookBase,
+    results,
+    summary: { total: results.length, passed: results.length - failed, failed },
+  });
   if (failed > 0) process.exitCode = 1;
 }
 
