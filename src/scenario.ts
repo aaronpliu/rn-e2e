@@ -104,7 +104,9 @@ export interface ScenarioDefinition {
   afterEach?: (t: TestContext) => Promise<void>;
 }
 
-const scenarios: ScenarioDefinition[] = [];
+// Shared across module instances (e.g. framework CLI + external E2E_ROOT scenarios)
+const globalStore = globalThis as typeof globalThis & { __rnE2eScenarios?: ScenarioDefinition[] };
+const scenarios: ScenarioDefinition[] = (globalStore.__rnE2eScenarios ??= []);
 
 /** Register a scenario */
 export function scenario(
