@@ -287,7 +287,18 @@ async function main(): Promise<void> {
   console.log(`Run ID: ${runId} · App: ${app.name} · Devices: ${deviceNames.join(', ')} · Scenarios: ${scenarioDefs.length}`);
 
   const hookBase = { appKey, runId, artifactDir, devices: deviceNames };
-  await runBeforeAll(hookBase);
+  try {
+    await runBeforeAll(hookBase);
+  } catch (error) {
+    console.error(`❌ beforeAll hook failed: ${error instanceof Error ? error.message : String(error)}`);
+    const junit = writeJUnit([], artifactDir);
+    const html = writeHtml([], artifactDir);
+    const json = writeJson([], artifactDir);
+    console.log(`Reports: ${junit}\n         ${html}\n         ${json}`);
+    await runAfterAll({ ...hookBase, results: [], summary: { total: 0, passed: 0, failed: 0 } });
+    process.exitCode = 1;
+    return;
+  }
 
   /** Reject with a clear error if an operation exceeds the configured timeout. */
   const withTimeout = async <T>(promise: Promise<T>, ms: number, label: string): Promise<T> => {

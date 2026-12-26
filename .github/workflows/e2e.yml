@@ -45,8 +45,9 @@ jobs:
           path: artifacts/
 
   e2e-android-device:
-    # Android real device: self-hosted runner (USB) or a cloud device farm
-    runs-on: ubuntu-latest
+    # Phone farm: run on your own self-hosted runner with USB devices attached.
+    # Set the APP_KEY repo variable and adjust the runner label to match your farm.
+    runs-on: [self-hosted, linux, phone-farm]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
