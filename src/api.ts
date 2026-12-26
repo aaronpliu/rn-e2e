@@ -34,6 +34,8 @@ export interface ApiCallOptions {
   timeoutMs?: number;
   /** Override retries for this call */
   retries?: number;
+  /** Allow retrying non-idempotent POST/PATCH (default false to prevent duplicate writes) */
+  retryUnsafeMethods?: boolean;
 }
 
 /** Registry of resolved secret values, used to redact them from error messages. */
@@ -146,10 +148,15 @@ export class ApiClient {
       Object.assign(headers, await this.authHeaders(group, groupCfg, timeoutMs));
     }
 
+    const idempotent = method === 'GET' || method === 'HEAD' || method === 'PUT' || method === 'DELETE';
+    const canRetry = (attempt: number, transient: boolean): boolean =>
+      attempt < retries && transient && (idempotent || options.retryUnsafeMethods === true);
+
     let lastError: unknown;
     for (let attempt = 0; attempt <= retries; attempt++) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let transient = false;
       try {
         const response = await fetch(url, {
           method,
@@ -165,6 +172,8 @@ export class ApiClient {
           // non-JSON response returned as text
         }
         if (!response.ok) {
+          // Transient: 429 rate limit and 5xx server errors. 4xx are permanent.
+          transient = response.status === 429 || response.status >= 500;
           // Session token may have expired — clear cache so the next call re-authenticates
           if (response.status === 401 && groupCfg?.auth?.type === 'session') {
             this.sessionTokens.delete(group);
@@ -175,8 +184,14 @@ export class ApiClient {
         }
         return { status: response.status, ok: true, data, headers: response.headers };
       } catch (error) {
+        // Network errors / timeouts are transient, unless aborted by an explicit caller
+        if (!transient) transient = !(error instanceof Error && error.name === 'AbortError' && timeoutMs <= 0);
         lastError = error;
-        if (attempt < retries) await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
+        if (canRetry(attempt, transient)) {
+          await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
+        } else {
+          break;
+        }
       } finally {
         clearTimeout(timer);
       }
