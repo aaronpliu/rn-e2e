@@ -68,7 +68,9 @@ export default defineLocators({
   },
 });
 `);
-writeIfMissing(`scenarios/${appKey}/smoke.spec.ts`, `import { scenario } from '#framework/scenario.ts';
+// Absolute path to the framework DSL avoids symlink issues (e.g. /tmp → /private/tmp)
+const importPath = resolve(frameworkRoot, 'src', 'scenario.ts');
+writeIfMissing(`scenarios/${appKey}/smoke.spec.ts`, `import { scenario } from '${importPath}';
 
 scenario('Smoke: login button visible', async (t) => {
   await t.see('loginButton');
