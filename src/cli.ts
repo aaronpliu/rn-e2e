@@ -57,6 +57,13 @@ function arg(name: string, fallback?: string): string | undefined {
 
 async function main(): Promise<void> {
   const command = process.argv[2] ?? 'run';
+  const quiet = process.argv.includes('--quiet');
+  const verbose = process.argv.includes('--verbose');
+  if (quiet) {
+    process.env.E2E_QUIET = '1';
+    console.log = () => {}; // suppress info output; errors still go to console.error
+  }
+  if (verbose) process.env.E2E_VERBOSE = '1';
 
   if (command === 'doctor') {
     console.log('Environment check:');
@@ -77,6 +84,15 @@ async function main(): Promise<void> {
       devices = loadDevices();
       console.log('  Registered apps:', Object.keys(apps).join(', '));
       console.log('  Registered devices:', Object.keys(devices).join(', '));
+      const { checkDevices } = await import('./device-health.ts');
+      const health = checkDevices(Object.values(devices));
+      const bad = health.filter((h) => !h.ok);
+      if (bad.length > 0) {
+        console.log('  Device health issues:');
+        for (const h of bad) console.log(`    ⚠️ ${h.name}: ${h.reason}`);
+      } else {
+        console.log('  Device health: all pinned Android devices online');
+      }
     } catch (e) {
       console.log('  Config:', e instanceof Error ? e.message : String(e));
     }
