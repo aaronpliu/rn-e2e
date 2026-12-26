@@ -380,6 +380,11 @@ artifact folder: `artifacts/<app>/<runId>/<device>/`. `--reset` sets `appium:noR
 for a clean install per session (recommended for CI / phone farms). Reports (JUnit, HTML,
 JSON) are unified across all devices.
 
+> **Note:** the framework repo ships with empty `config/apps.json` (app-agnostic). Either
+> register your app in `config/apps.json`, or keep your app config/locators/scenarios in a
+> separate directory and set `E2E_ROOT=/path/to/my-app-tests` on every command. Each
+> `--device` must map to a **distinct** physical serial/UDID — duplicate pins are rejected.
+
 Phone-farm requirements:
 - Pin each physical device with `serial` (Android) or `udid` (iOS) in `config/devices.json` —
   otherwise Appium may pick an arbitrary connected phone.
