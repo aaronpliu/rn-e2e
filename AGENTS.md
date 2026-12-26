@@ -35,7 +35,8 @@ an external app test project.
 - List locators by page: `npm run locators`
 - List scenarios by feature: `npm run list`
 - Run a suite: `npm run test:android -- --app <app-key> --device android-phone`
-- Phone farm: `npm run test:android -- --app <app-key> --device phone-1 --device phone-2 --reset`
+- Phone farm: `npm run test:android -- --app <app-key> --device phone-1 --device phone-2 --reset --timeout 300000`
+- Scaffold external project: `npm run init -- --dir ../my-app-tests --app <app-key> --package com.example.app`
 - Preview: `npm run test:android -- --app <app-key> --dry-run` or `--filter <text>`
 - Start Appium: `npm run appium:start`
 - Standalone API call: `npm run api -- --endpoint <group.path> [--body JSON] [--param k=v]`

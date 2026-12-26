@@ -69,6 +69,7 @@ npm install
 npm run doctor        # check environment
 ```
 
+0. (Optional) Scaffold an external app project: `npm run init -- --dir ../my-app-tests --app myapp --package com.example.myapp`
 1. Register your app in `config/apps.json`. Start from the documented template
    [config/apps.example.json](config/apps.example.json) (and
    [config/devices.example.json](config/devices.example.json) for devices):
@@ -354,6 +355,8 @@ reserved: `maestro`, `detox`, `agentDevice`.
 | `npm run discover` | Live UI-tree discovery (`--platform`, `--match`, `--serial`) |
 | `npm run api` | Standalone API call (`--endpoint`, `--body`, `--param`, `--method`) |
 | `npm run appium:start` / `appium:install` | Start local Appium 4 / install drivers |
+| `npm run init -- --dir <path> --app <key> --package <id>` | Scaffold an external app test project |
+| `--quiet` / `--verbose` | Control log output |
 | `npm run test:android -- --dry-run` | Preview matching scenarios without running |
 | `npm run test:android -- --filter <text>` | Run scenarios whose name contains `<text>` |
 | `npm run gen:scenarios` | Check NL spec / generated scenario sync |
@@ -376,6 +379,16 @@ Scenarios are distributed round-robin across devices, each with its own Appium s
 artifact folder: `artifacts/<app>/<runId>/<device>/`. `--reset` sets `appium:noReset=false`
 for a clean install per session (recommended for CI / phone farms). Reports (JUnit, HTML,
 JSON) are unified across all devices.
+
+Phone-farm requirements:
+- Pin each physical device with `serial` (Android) or `udid` (iOS) in `config/devices.json` —
+  otherwise Appium may pick an arbitrary connected phone.
+- Preflight checks `adb devices` state before starting; pass `--skip-unavailable` to quarantine
+  offline/unauthorized devices instead of failing the run.
+- `--retry-on infra|all` (default `infra`) retries only setup/device errors, not assertion failures.
+- `--timeout <ms>` bounds each scenario attempt so a hung test releases its phone slot.
+- Remote hub: set `APPIUM_URL=https://hub.example.com/wd/hub` (optional `APPIUM_USER`/`APPIUM_KEY`).
+- `--shards N` picks N devices of the requested `--platform` (default android).
 
 Other CI features:
 - `--run-id <id>` sets a deterministic artifact folder; otherwise a timestamp+PID is used (no overwrites).

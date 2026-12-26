@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Phase 4 (phone-farm readiness): device pinning via `serial`/`udid`, ADB health preflight with `--skip-unavailable`, `--retry-on infra|all`, per-scenario `--timeout`, `APPIUM_URL` remote hub support, platform-filtered `--shards`, API transient-only retries, guarded `beforeAll` reporting, `--quiet`/`--verbose`, doctor device checks, and `npm run init` project scaffold.
+
+### Added
 - Phase 3: run-ID artifact directories + `report.json`; `--reset` flag; global `beforeAll`/`afterAll` hooks (`scenarios/hooks.ts`); standard JUnit structure + API secret redaction; multi-device parallel execution (`--device` repeat / `--shards N`); `--filter` and `--dry-run`; `npm run appium:start` / `appium:install` helper.
 
 ### Added
