@@ -58,6 +58,13 @@ export function loadDevices(): Record<string, DeviceConfig> {
     if (!['simulator', 'emulator', 'device', 'cloud'].includes(value.kind)) {
       throw new Error(`devices.json: device "${key}" has invalid kind "${value.kind}".`);
     }
+    // Real devices on a phone farm must be pinned to a unique serial / UDID
+    if (value.kind === 'device' && value.platform === 'android' && !value.serial && !value.capabilities?.['appium:udid']) {
+      console.warn(`⚠️ devices.json: Android device "${key}" has no "serial" — on a multi-device host Appium may pick any connected phone.`);
+    }
+    if (value.kind === 'device' && value.platform === 'ios' && !value.udid && !value.capabilities?.['appium:udid']) {
+      console.warn(`⚠️ devices.json: iOS device "${key}" has no "udid" — please pin it.`);
+    }
     result[key] = value;
   }
   return result;

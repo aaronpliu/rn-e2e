@@ -58,6 +58,11 @@ export class AppiumEngine implements Engine {
       'appium:waitForIdleTimeout': 0, // do not wait for idle on pure reads, reducing hangs
       'appium:animationCoolOffTimeout': 0,
       'appium:accessibilityDeadline': 2000, // WDA 16.8+: fail fast if the AX snapshot stalls
+      // Pin to a specific physical device when serial/udid is configured (phone-farm safe)
+      ...(device.platform === 'android' && device.serial
+        ? { 'appium:udid': device.serial, 'appium:deviceSerialNumber': device.serial }
+        : {}),
+      ...(device.platform === 'ios' && device.udid ? { 'appium:udid': device.udid } : {}),
       ...device.capabilities,
     };
 

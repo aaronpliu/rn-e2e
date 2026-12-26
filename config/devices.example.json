@@ -1,22 +1,24 @@
 {
-  "_comment": "Copy to config/devices.json to add/override devices. Devices are independent of apps; combine with --app at runtime. Keys starting with \"_\" are ignored.",
+  "_comment": "Copy to config/devices.json to add/override devices. Devices are independent of apps; combine with --app at runtime. Keys starting with \"_\" are ignored. For a phone farm, set serial (Android) or udid (iOS) on each device so parallel workers never collide.",
   "devices": {
     "android-phone": {
       "name": "android-phone",
       "platform": "android",
-      "kind": "device"
+      "kind": "device",
+      "serial": "R58M1234567X"
     },
     "android-emulator": {
       "name": "android-emulator",
       "platform": "android",
-      "kind": "emulator"
+      "kind": "emulator",
+      "serial": "emulator-5554"
     },
     "ios-phone": {
       "name": "ios-phone",
       "platform": "ios",
       "kind": "device",
+      "udid": "00000000-0000000000000000",
       "capabilities": {
-        "appium:udid": "00000000-0000000000000000",
         "appium:xcodeOrgId": "YOUR_TEAM_ID",
         "appium:xcodeSigningId": "iPhone Developer"
       }

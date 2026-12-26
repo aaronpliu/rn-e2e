@@ -68,6 +68,10 @@ export interface DeviceConfig {
   platform: Platform;
   /** Real device / simulator / cloud device */
   kind: 'simulator' | 'emulator' | 'device' | 'cloud';
+  /** Android ADB serial (e.g. "R58M1234567X" or "emulator-5554"); pins this worker to a specific device */
+  serial?: string;
+  /** iOS device UDID; pins this worker to a specific iPhone */
+  udid?: string;
   /** Native capabilities passed to the engine (advanced; QA does not need to touch this) */
   capabilities?: Record<string, unknown>;
 }
