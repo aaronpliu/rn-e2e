@@ -199,6 +199,7 @@ async function main(): Promise<void> {
   const tagFilter = arg('tag');
   const nameFilter = arg('filter');
   const retry = Math.max(0, Number(arg('retry', '0') ?? 0));
+  const retryOn = (arg('retry-on', 'infra') ?? 'infra') as 'infra' | 'all';
   const trace = process.argv.includes('--trace');
   const noReset = !process.argv.includes('--reset');
   const dryRun = process.argv.includes('--dry-run');
@@ -287,8 +288,10 @@ async function main(): Promise<void> {
       const start = Date.now();
       let lastResult: ScenarioResult | undefined;
       let attempts = 0;
+      let isInfraFailure = false;
       for (let attempt = 0; attempt <= retry; attempt++) {
         attempts = attempt + 1;
+        isInfraFailure = false;
         const engine = createEngine(def.engine ?? engineName);
         const suffix = attempt > 0 ? ` (retry ${attempt}/${retry})` : '';
         console.log(`\n▶ ${def.feature ? `[${def.feature}] ` : ''}${def.name} [${app.name} / ${engine.name} / ${device.name}]${suffix}`);
@@ -304,6 +307,7 @@ async function main(): Promise<void> {
           if (failedStep) console.error(`  ❌ Failed at "${failedStep.name}": ${failedStep.error}`);
           else console.log(`  ✅ Passed (${steps.length} steps)`);
         } catch (error) {
+          isInfraFailure = true;
           const stepFailure = error instanceof Error ? error.message : String(error);
           lastResult = {
             name: def.name, device: device.name, engine: engine.name,
@@ -316,6 +320,9 @@ async function main(): Promise<void> {
           await engine.stop().catch(() => {});
         }
         if (lastResult.status === 'passed') break;
+        // Smart retry: default only retries setup/infra failures, not assertion failures
+        const shouldRetry = retryOn === 'all' || (retryOn === 'infra' && isInfraFailure);
+        if (!shouldRetry || attempt === retry) break;
       }
       if (lastResult) out.push(lastResult);
     }
