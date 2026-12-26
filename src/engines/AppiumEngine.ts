@@ -66,12 +66,20 @@ export class AppiumEngine implements Engine {
       ...device.capabilities,
     };
 
+    // APPIUM_URL overrides host/port/path for remote hubs (Selenium Grid / phone-farm cloud)
+    const hubUrl = process.env.APPIUM_URL;
+    const remoteOpts = hubUrl
+      ? { hostname: new URL(hubUrl).hostname, port: Number(new URL(hubUrl).port) || (new URL(hubUrl).protocol === 'https:' ? 443 : 80), path: new URL(hubUrl).pathname, protocol: new URL(hubUrl).protocol.replace(':', '') as 'http' | 'https' }
+      : {
+          hostname: process.env.APPIUM_HOST ?? '127.0.0.1',
+          port: Number(process.env.APPIUM_PORT ?? 4723),
+          path: '/',
+        };
     this.client = await remote({
-      hostname: process.env.APPIUM_HOST ?? '127.0.0.1',
-      port: Number(process.env.APPIUM_PORT ?? 4723),
-      path: '/',
+      ...remoteOpts,
+      ...(process.env.APPIUM_USER ? { user: process.env.APPIUM_USER, key: process.env.APPIUM_KEY } : {}),
       capabilities: baseCaps,
-      logLevel: 'warn',
+      logLevel: process.env.E2E_VERBOSE === '1' ? 'info' : 'warn',
     });
   }
 

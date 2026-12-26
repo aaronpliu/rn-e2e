@@ -216,7 +216,17 @@ async function main(): Promise<void> {
   if (deviceArgs.length > 0) {
     deviceNames = deviceArgs;
   } else if (shards > 0) {
-    deviceNames = Object.keys(devices).slice(0, shards);
+    // Only shard devices matching the requested platform (default android)
+    const platform = arg('platform', 'android') as 'ios' | 'android';
+    deviceNames = Object.values(devices)
+      .filter((d) => d.platform === platform)
+      .slice(0, shards)
+      .map((d) => d.name);
+    if (deviceNames.length === 0) {
+      console.error(`No ${platform} devices registered in config/devices.json for --shards.`);
+      process.exitCode = 2;
+      return;
+    }
   } else {
     deviceNames = [arg('device', 'ios-sim')!];
   }
