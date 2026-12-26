@@ -202,6 +202,7 @@ async function main(): Promise<void> {
   const trace = process.argv.includes('--trace');
   const noReset = !process.argv.includes('--reset');
   const dryRun = process.argv.includes('--dry-run');
+  const skipUnavailable = process.argv.includes('--skip-unavailable');
 
   // Collect repeated --device values, or --shards N to pick N devices from config.
   const deviceArgs: string[] = [];
@@ -223,6 +224,27 @@ async function main(): Promise<void> {
     console.error(`Unregistered device(s): ${missing.join(', ')}. Available: ${Object.keys(devices).join(', ')}`);
     process.exitCode = 2;
     return;
+  }
+
+  // Device health preflight (phone farm)
+  const { checkDevices } = await import('./device-health.ts');
+  const health = checkDevices(deviceNames.map((n) => devices[n]));
+  const unhealthy = health.filter((h) => !h.ok);
+  if (unhealthy.length > 0) {
+    for (const h of unhealthy) console.warn(`⚠️ Device "${h.name}": ${h.reason}`);
+    if (skipUnavailable) {
+      deviceNames = health.filter((h) => h.ok).map((h) => h.name);
+      if (deviceNames.length === 0) {
+        console.error('No healthy devices left to run on.');
+        process.exitCode = 1;
+        return;
+      }
+      console.log(`Continuing with healthy devices: ${deviceNames.join(', ')}`);
+    } else {
+      console.error('Preflight failed. Fix the device(s) or pass --skip-unavailable to quarantine them.');
+      process.exitCode = 1;
+      return;
+    }
   }
 
   const app = appKey ? apps[appKey] : undefined;
