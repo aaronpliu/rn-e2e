@@ -244,12 +244,28 @@ async function main(): Promise<void> {
       return;
     }
   } else {
-    deviceNames = [arg('device', 'ios-sim')!];
+    const platform = arg('platform') as 'ios' | 'android' | undefined;
+    const fallback = platform
+      ? Object.values(devices).find((d) => d.platform === platform)?.name
+      : Object.keys(devices)[0];
+    deviceNames = [arg('device', fallback ?? 'ios-sim')!];
   }
 
   const missing = deviceNames.filter((d) => !devices[d]);
   if (missing.length > 0) {
     console.error(`Unregistered device(s): ${missing.join(', ')}. Available: ${Object.keys(devices).join(', ')}`);
+    process.exitCode = 2;
+    return;
+  }
+
+  // Guard against two logical devices pointing to the same physical serial/UDID
+  const physicalIds = deviceNames.map((n) => {
+    const d = devices[n];
+    return d.serial ?? (d.platform === 'ios' ? d.udid : undefined);
+  }).filter(Boolean);
+  const dupes = physicalIds.filter((id, i) => physicalIds.indexOf(id) !== i);
+  if (dupes.length > 0) {
+    console.error(`Duplicate physical device pin detected: ${dupes.join(', ')}. Each worker must target a distinct phone.`);
     process.exitCode = 2;
     return;
   }

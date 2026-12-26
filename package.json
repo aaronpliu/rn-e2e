@@ -6,8 +6,8 @@
   "description": "QA-friendly, engine-pluggable mobile E2E framework for React Native (Appium 4 first)",
   "scripts": {
     "test": "tsx src/cli.ts run",
-    "test:ios": "tsx src/cli.ts run --device ios-sim",
-    "test:android": "tsx src/cli.ts run --device android-phone",
+    "test:ios": "tsx src/cli.ts run --platform ios",
+    "test:android": "tsx src/cli.ts run --platform android",
     "typecheck": "tsc --noEmit",
     "doctor": "tsx src/cli.ts doctor",
     "release:patch": "node scripts/bump-version.mjs patch",
