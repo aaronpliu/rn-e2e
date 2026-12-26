@@ -200,6 +200,7 @@ async function main(): Promise<void> {
   const nameFilter = arg('filter');
   const retry = Math.max(0, Number(arg('retry', '0') ?? 0));
   const retryOn = (arg('retry-on', 'infra') ?? 'infra') as 'infra' | 'all';
+  const scenarioTimeoutMs = Number(arg('timeout', '0') ?? 0);
   const trace = process.argv.includes('--trace');
   const noReset = !process.argv.includes('--reset');
   const dryRun = process.argv.includes('--dry-run');
@@ -278,6 +279,22 @@ async function main(): Promise<void> {
   const hookBase = { appKey, runId, artifactDir, devices: deviceNames };
   await runBeforeAll(hookBase);
 
+  /** Reject with a clear error if an operation exceeds the configured timeout. */
+  const withTimeout = async <T>(promise: Promise<T>, ms: number, label: string): Promise<T> => {
+    if (ms <= 0) return promise;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
   /** Run a subset of scenarios assigned to one device (worker). */
   const runWorker = async (deviceName: string, assigned: typeof scenarioDefs): Promise<ScenarioResult[]> => {
     const device = devices[deviceName];
@@ -296,8 +313,14 @@ async function main(): Promise<void> {
         const suffix = attempt > 0 ? ` (retry ${attempt}/${retry})` : '';
         console.log(`\n▶ ${def.feature ? `[${def.feature}] ` : ''}${def.name} [${app.name} / ${engine.name} / ${device.name}]${suffix}`);
         try {
-          await engine.start({ device, app, noReset });
-          const steps = await runScenario(def, engine, deviceArtifactDir, { throwOnError: false, trace });
+          const steps = await withTimeout(
+            (async () => {
+              await engine.start({ device, app, noReset });
+              return runScenario(def, engine, deviceArtifactDir, { throwOnError: false, trace });
+            })(),
+            scenarioTimeoutMs,
+            `Scenario "${def.name}"`,
+          );
           const failedStep = steps.find((s) => s.status === 'failed');
           lastResult = {
             name: def.name, device: device.name, engine: engine.name,
