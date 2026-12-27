@@ -7,34 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
 ### Added
 - `--repeat-per-device`: run every scenario on every device (compatibility matrix), complementing the default round-robin sharding mode.
-
-### Added
 - Phase 4 (phone-farm readiness): device pinning via `serial`/`udid`, ADB health preflight with `--skip-unavailable`, `--retry-on infra|all`, per-scenario `--timeout`, `APPIUM_URL` remote hub support, platform-filtered `--shards`, API transient-only retries, guarded `beforeAll` reporting, `--quiet`/`--verbose`, doctor device checks, and `npm run init` project scaffold.
-
-### Added
 - Phase 3: run-ID artifact directories + `report.json`; `--reset` flag; global `beforeAll`/`afterAll` hooks (`scenarios/hooks.ts`); standard JUnit structure + API secret redaction; multi-device parallel execution (`--device` repeat / `--shards N`); `--filter` and `--dry-run`; `npm run appium:start` / `appium:install` helper.
-
-### Added
 - Unified API helper (`src/api.ts`, `t.api`, `npm run api`): named endpoints in `config/api.json`, `none`/`apiKey`/`bearer`/`session` auth with token caching, `${ENV_VAR}` secret resolution, `${var}` path/body interpolation, retries/timeout, and step reporting. Added `config/api.example.json`.
-
-### Changed
-- Removed all app-specific data from the framework. Apps, devices, locators, and scenarios are now fully externalized; added `E2E_ROOT` to run against an external app test project and `#framework/*` subpath imports for scenarios outside the framework root.
-
-### Added
 - Expanded the scenario DSL (`TestContext`) and `Engine` interface with `longPress`, `clear`, `swipe`, `dontSee`, `assertText`, `waitUntil`, `waitGone`, `dismissKeyboard`, `openDeepLink`, `restartApp`, and `UNSAFE_pause` (discouraged escape hatch). Documented in README and the scenario-author skill.
 - `locator-author` skill: QA describes a screen in plain language; the agent uses live discovery to generate `src/locators/pages/<page>.ts` automatically. Page files are auto-loaded (no index edit), `npm run locators` lists all elements by page.
 - README now documents the full locator resolution path (scenario → engine → registry → page file → selector) and duplicate-name handling.
-
-### Changed
-- Locators are now organized per page in `src/locators/pages/*.ts`, auto-merged by `src/locators/index.ts` with duplicate-name detection. `src/locators.ts` remains as a re-export shim so all existing imports keep working. Add a new page file and register it in the index when covering a new screen.
-- `find()` now polls while the target screen renders, removing the race where a tap immediately after navigation could not find elements yet.
-
-### Added
 - Natural-language scenario authoring: `scenario-author` skill plus `aliases` in the locator registry; QA can describe flows in plain language and the agent generates deterministic `.spec.ts` files. NL specs (`*.nl.md`) with generated counterparts (`*-generated.spec.ts`) and a `gen:scenarios` drift check were added.
 - Feature-based scenario organization: recursive discovery of `scenarios/<app>/<feature>/*.spec.ts`, feature auto-derived from folder path, scenario `tags`, `--feature` / `--tag` filters, and a `npm run list` command that groups scenarios by feature.
 - Element auto-discovery: `npm run discover` dumps the live UI tree (Android via ADB, iOS via Appium), extracts all element properties (resource-id / testID / text / content-desc / accessibility-id / bounds / clickable) and suggests locator strategies; `--match` filters by natural language so the scenario-author skill can auto-generate registry entries without manual property lookup. Added a `resourceId` locator strategy.
+
+### Changed
+- Removed all app-specific data from the framework. Apps, devices, locators, and scenarios are now fully externalized; added `E2E_ROOT` to run against an external app test project and `#framework/*` subpath imports for scenarios outside the framework root.
+- Locators are now organized per page in `src/locators/pages/*.ts`, auto-merged by `src/locators/index.ts` with duplicate-name detection. `src/locators.ts` remains as a re-export shim so all existing imports keep working. Add a new page file and register it in the index when covering a new screen.
+- `find()` now polls while the target screen renders, removing the race where a tap immediately after navigation could not find elements yet.
 
 ## [0.1.0] - 2026-12-20
 
