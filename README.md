@@ -385,6 +385,10 @@ JSON) are unified across all devices.
 > separate directory and set `E2E_ROOT=/path/to/my-app-tests` on every command. Each
 > `--device` must map to a **distinct** physical serial/UDID — duplicate pins are rejected.
 
+Two distribution modes:
+- **Default (sharding)**: each scenario runs **once**, split round-robin across devices — fastest for large regression suites.
+- **`--repeat-per-device`**: every scenario runs on **every** device — compatibility matrix (e.g. same flow on different OS/device models).
+
 Phone-farm requirements:
 - Pin each physical device with `serial` (Android) or `udid` (iOS) in `config/devices.json` —
   otherwise Appium may pick an arbitrary connected phone.

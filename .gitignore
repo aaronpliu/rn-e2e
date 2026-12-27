@@ -9,3 +9,4 @@ apps/*.app
 apps/*.ipa
 *.log
 .DS_Store
+.avd-tmp/

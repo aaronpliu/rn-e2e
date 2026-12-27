@@ -308,7 +308,10 @@ async function main(): Promise<void> {
   });
 
   if (dryRun) {
-    console.log(`Dry run: ${scenarioDefs.length} scenario(s) on ${deviceNames.length} device(s): ${deviceNames.join(', ')}`);
+    const repeatPerDevice = process.argv.includes('--repeat-per-device');
+    const totalRuns = repeatPerDevice ? scenarioDefs.length * deviceNames.length : scenarioDefs.length;
+    console.log(`Dry run: ${scenarioDefs.length} scenario(s) × ${deviceNames.length} device(s) = ${totalRuns} run(s) [${repeatPerDevice ? 'repeat-per-device' : 'sharded'}]`);
+    console.log(`  Devices: ${deviceNames.join(', ')}`);
     for (const s of scenarioDefs) console.log(`  • ${s.feature ? `[${s.feature}] ` : ''}${s.name}`);
     return;
   }
@@ -405,9 +408,15 @@ async function main(): Promise<void> {
     return out;
   };
 
-  // Round-robin distribute scenarios across devices; run workers in parallel
-  const buckets: (typeof scenarioDefs)[] = deviceNames.map(() => []);
-  scenarioDefs.forEach((def, i) => buckets[i % buckets.length].push(def));
+  // Default: round-robin sharding (each scenario runs once, split across devices).
+  // --repeat-per-device: every scenario runs on every device (compatibility matrix).
+  const repeatPerDevice = process.argv.includes('--repeat-per-device');
+  const buckets: (typeof scenarioDefs)[] = deviceNames.map(() =>
+    repeatPerDevice ? [...scenarioDefs] : [],
+  );
+  if (!repeatPerDevice) {
+    scenarioDefs.forEach((def, i) => buckets[i % buckets.length].push(def));
+  }
   const workerResults = await Promise.all(
     deviceNames.map((name, i) => runWorker(name, buckets[i])),
   );

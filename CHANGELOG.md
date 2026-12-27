@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `--repeat-per-device`: run every scenario on every device (compatibility matrix), complementing the default round-robin sharding mode.
+
+### Added
 - Phase 4 (phone-farm readiness): device pinning via `serial`/`udid`, ADB health preflight with `--skip-unavailable`, `--retry-on infra|all`, per-scenario `--timeout`, `APPIUM_URL` remote hub support, platform-filtered `--shards`, API transient-only retries, guarded `beforeAll` reporting, `--quiet`/`--verbose`, doctor device checks, and `npm run init` project scaffold.
 
 ### Added
