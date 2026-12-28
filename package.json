@@ -9,6 +9,7 @@
     "test:ios": "tsx src/cli.ts run --platform ios",
     "test:android": "tsx src/cli.ts run --platform android",
     "typecheck": "tsc --noEmit",
+    "test:unit": "tsx --test tests/*.test.ts",
     "doctor": "tsx src/cli.ts doctor",
     "release:patch": "node scripts/bump-version.mjs patch",
     "release:minor": "node scripts/bump-version.mjs minor",
