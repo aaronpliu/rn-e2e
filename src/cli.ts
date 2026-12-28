@@ -368,6 +368,7 @@ async function main(): Promise<void> {
         const engine = createEngine(def.engine ?? engineName);
         const suffix = attempt > 0 ? ` (retry ${attempt}/${retry})` : '';
         console.log(`\n▶ ${def.feature ? `[${def.feature}] ` : ''}${def.name} [${app.name} / ${engine.name} / ${device.name}]${suffix}`);
+        let timedOut = false;
         try {
           const steps = await withTimeout(
             (async () => {
@@ -377,6 +378,7 @@ async function main(): Promise<void> {
             scenarioTimeoutMs,
             `Scenario "${def.name}"`,
           );
+          if (timedOut) continue; // late completion after timeout — ignore
           const failedStep = steps.find((s) => s.status === 'failed');
           lastResult = {
             name: def.name, device: device.name, engine: engine.name,
@@ -388,6 +390,11 @@ async function main(): Promise<void> {
         } catch (error) {
           isInfraFailure = true;
           const stepFailure = error instanceof Error ? error.message : String(error);
+          if (stepFailure.includes('timed out after')) {
+            timedOut = true;
+            // Release the device immediately instead of waiting for Appium's newCommandTimeout
+            await engine.stop().catch(() => {});
+          }
           lastResult = {
             name: def.name, device: device.name, engine: engine.name,
             status: 'failed', durationMs: Date.now() - start,
