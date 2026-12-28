@@ -270,27 +270,6 @@ async function main(): Promise<void> {
     return;
   }
 
-  // Device health preflight (phone farm)
-  const { checkDevices } = await import('./device-health.ts');
-  const health = checkDevices(deviceNames.map((n) => devices[n]));
-  const unhealthy = health.filter((h) => !h.ok);
-  if (unhealthy.length > 0) {
-    for (const h of unhealthy) console.warn(`⚠️ Device "${h.name}": ${h.reason}`);
-    if (skipUnavailable) {
-      deviceNames = health.filter((h) => h.ok).map((h) => h.name);
-      if (deviceNames.length === 0) {
-        console.error('No healthy devices left to run on.');
-        process.exitCode = 1;
-        return;
-      }
-      console.log(`Continuing with healthy devices: ${deviceNames.join(', ')}`);
-    } else {
-      console.error('Preflight failed. Fix the device(s) or pass --skip-unavailable to quarantine them.');
-      process.exitCode = 1;
-      return;
-    }
-  }
-
   const app = appKey ? apps[appKey] : undefined;
   if (!appKey || !app) {
     console.error(`Specify a registered app with --app. Available: ${Object.keys(apps).join(', ')}`);
@@ -314,6 +293,27 @@ async function main(): Promise<void> {
     console.log(`  Devices: ${deviceNames.join(', ')}`);
     for (const s of scenarioDefs) console.log(`  • ${s.feature ? `[${s.feature}] ` : ''}${s.name}`);
     return;
+  }
+
+  // Device health preflight (phone farm) — skipped for --dry-run
+  const { checkDevices } = await import('./device-health.ts');
+  const health = checkDevices(deviceNames.map((n) => devices[n]));
+  const unhealthy = health.filter((h) => !h.ok);
+  if (unhealthy.length > 0) {
+    for (const h of unhealthy) console.warn(`⚠️ Device "${h.name}": ${h.reason}`);
+    if (skipUnavailable) {
+      deviceNames = health.filter((h) => h.ok).map((h) => h.name);
+      if (deviceNames.length === 0) {
+        console.error('No healthy devices left to run on.');
+        process.exitCode = 1;
+        return;
+      }
+      console.log(`Continuing with healthy devices: ${deviceNames.join(', ')}`);
+    } else {
+      console.error('Preflight failed. Fix the device(s) or pass --skip-unavailable to quarantine them.');
+      process.exitCode = 1;
+      return;
+    }
   }
 
   const runId = arg('run-id') ?? `${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`;
