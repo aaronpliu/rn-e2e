@@ -378,7 +378,7 @@ npm run test:android -- --app myapp --shards 3 --reset
 Scenarios are distributed round-robin across devices, each with its own Appium session and
 artifact folder: `artifacts/<app>/<runId>/<device>/`. `--reset` sets `appium:noReset=false`
 for a clean install per session (recommended for CI / phone farms). Reports (JUnit, HTML,
-JSON) are unified across all devices.
+JSON) are unified across all devices. Unit tests (`npm run test:unit`) verify framework internals without a device.
 
 > **Note:** the framework repo ships with empty `config/apps.json` (app-agnostic). Either
 > register your app in `config/apps.json`, or keep your app config/locators/scenarios in a

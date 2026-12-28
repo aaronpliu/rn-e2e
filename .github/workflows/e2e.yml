@@ -16,6 +16,8 @@ jobs:
         run: npm ci
       - name: Typecheck
         run: npm run typecheck
+      - name: Unit tests
+        run: npm run test:unit
       - name: Check NL spec / generated scenario sync
         run: npm run gen:scenarios
 

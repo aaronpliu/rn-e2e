@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Unit tests (`npm run test:unit`) for framework core and `SECURITY.md`.
+
+### Changed
+- CI gated on `E2E_APP_KEY`, `--timeout` releases device sessions immediately, mid-scenario session/disconnect errors classified as infra for retry, `bump-version.mjs` moves `[Unreleased]` notes into the new version, CLI header shows `N × M = K` runs, iOS device health check in preflight, `--dry-run` works offline.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added
