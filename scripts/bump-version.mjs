@@ -47,15 +47,25 @@ if (existsSync(lockPath)) {
 }
 
 if (existsSync(changelogPath)) {
-  let changelog = readFileSync(changelogPath, 'utf-8');
+  const changelog = readFileSync(changelogPath, 'utf-8');
   const today = new Date().toISOString().slice(0, 10);
-  const marker = '## [Unreleased]';
-  if (changelog.includes(marker)) {
-    changelog = changelog.replace(
-      marker,
-      `${marker}\n\n## [${next}] - ${today}`,
-    );
-    writeFileSync(changelogPath, changelog);
+  const lines = changelog.split('\n');
+  const uIdx = lines.findIndex((l) => /^## \[Unreleased\]/.test(l));
+  if (uIdx >= 0) {
+    // Find the next version heading after [Unreleased]
+    let nextHeading = lines.findIndex((l, i) => i > uIdx && /^## \[/.test(l));
+    if (nextHeading < 0) nextHeading = lines.length;
+    const unreleasedBody = lines.slice(uIdx + 1, nextHeading).join('\n').trim();
+    const header = `## [${next}] - ${today}`;
+    const rest = lines.slice(nextHeading).join('\n');
+    const updated = [
+      ...lines.slice(0, uIdx + 1),
+      '',
+      header,
+      unreleasedBody ? `\n${unreleasedBody}\n` : '',
+      rest,
+    ].join('\n').replace(/\n{3,}/g, '\n\n');
+    writeFileSync(changelogPath, updated);
   }
 }
 
