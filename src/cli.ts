@@ -319,7 +319,9 @@ async function main(): Promise<void> {
   const runId = arg('run-id') ?? `${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`;
   const artifactDir = resolve(projectRoot(), `artifacts/${appKey}/${runId}`);
   mkdirSync(artifactDir, { recursive: true });
-  console.log(`Run ID: ${runId} · App: ${app.name} · Devices: ${deviceNames.join(', ')} · Scenarios: ${scenarioDefs.length}`);
+  const repeatMode = process.argv.includes('--repeat-per-device');
+  const plannedRuns = repeatMode ? scenarioDefs.length * deviceNames.length : scenarioDefs.length;
+  console.log(`Run ID: ${runId} · App: ${app.name} · Devices: ${deviceNames.join(', ')} · ${scenarioDefs.length} scenario(s) × ${deviceNames.length} device(s) = ${plannedRuns} run(s) [${repeatMode ? 'repeat-per-device' : 'sharded'}]`);
 
   const hookBase = { appKey, runId, artifactDir, devices: deviceNames };
   try {
