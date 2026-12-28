@@ -20,6 +20,8 @@ jobs:
         run: npm run gen:scenarios
 
   e2e-ios-sim:
+    # Only run when a repo variable E2E_APP_KEY is configured (keeps framework PRs green)
+    if: vars.E2E_APP_KEY != ''
     # iOS simulators require macOS; real iOS devices need a self-hosted runner + WDA signing
     runs-on: macos-14
     steps:
@@ -45,8 +47,10 @@ jobs:
           path: artifacts/
 
   e2e-android-device:
+    # Only run when a repo variable E2E_APP_KEY is configured
+    if: vars.E2E_APP_KEY != ''
     # Phone farm: run on your own self-hosted runner with USB devices attached.
-    # Set the APP_KEY repo variable and adjust the runner label to match your farm.
+    # Set the E2E_APP_KEY repo variable and adjust the runner label to match your farm.
     runs-on: [self-hosted, linux, phone-farm]
     steps:
       - uses: actions/checkout@v4
