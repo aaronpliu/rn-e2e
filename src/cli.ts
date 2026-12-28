@@ -335,6 +335,10 @@ async function main(): Promise<void> {
     return;
   }
 
+  /** Detect transient device/session/connection errors that should be retried as infra. */
+  const isInfraError = (text: string): boolean =>
+    /invalid session id|session is either terminated|ECONNREFUSED|ETIMEDOUT|socket hang up|disconnected|device offline|timed out after/i.test(text);
+
   /** Reject with a clear error if an operation exceeds the configured timeout. */
   const withTimeout = async <T>(promise: Promise<T>, ms: number, label: string): Promise<T> => {
     if (ms <= 0) return promise;
@@ -380,6 +384,8 @@ async function main(): Promise<void> {
           );
           if (timedOut) continue; // late completion after timeout — ignore
           const failedStep = steps.find((s) => s.status === 'failed');
+          // A mid-scenario session death / device disconnect is an infra failure, not an assertion failure
+          if (failedStep?.error && isInfraError(failedStep.error)) isInfraFailure = true;
           lastResult = {
             name: def.name, device: device.name, engine: engine.name,
             status: failedStep ? 'failed' : 'passed', durationMs: Date.now() - start,
