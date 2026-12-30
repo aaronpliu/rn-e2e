@@ -36,6 +36,21 @@ export function extractChangelogSection(changelog, version) {
   return lines.slice(start + 1, end).join('\n').trim();
 }
 
+/** Find the previous release tag before `tag`, from git tags or CHANGELOG headings. */
+export function previousTag(changelog, tag) {
+  try {
+    const tags = execFileSync('git', ['tag', '--list', 'v*', '--sort=-v:refname'], {
+      cwd: root, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'],
+    }).split('\n').map((s) => s.trim()).filter(Boolean);
+    const idx = tags.indexOf(tag);
+    const prev = idx >= 0 ? tags[idx + 1] : tags.find((t) => t !== tag);
+    if (prev) return prev;
+  } catch { /* fall back to changelog */ }
+  const versions = [...changelog.matchAll(/^## \[(\d+\.\d+\.\d+)\]/gm)].map((m) => `v${m[1]}`);
+  const idx = versions.indexOf(tag);
+  return idx >= 0 ? versions[idx + 1] : versions.find((t) => t !== tag);
+}
+
 /** Get a GitHub token from env or the git credential helper. */
 function getToken() {
   if (process.env.GH_TOKEN || process.env.GITHUB_TOKEN) {
@@ -84,13 +99,16 @@ if (!body) {
   console.error(`No [${version}] section found in CHANGELOG.md`);
   process.exit(1);
 }
+const prev = previousTag(changelog, tag);
+const compareUrl = `https://github.com/${repo}/compare/${prev}...${tag}`;
+const fullBody = `${body}\n\n---\n**Full Changelog**: [${prev}...${tag}](${compareUrl})`;
 
 try {
   const existing = await api(`/releases/tags/${tag}`, token);
   const release = await api(`/releases/${existing.id}`, token, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: tag, body, draft: false, prerelease: false }),
+    body: JSON.stringify({ name: tag, body: fullBody, draft: false, prerelease: false }),
   });
   console.log(`Updated GitHub Release ${tag}: ${release.html_url}`);
 } catch (err) {
@@ -98,7 +116,7 @@ try {
   const release = await api('/releases', token, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ tag_name: tag, name: tag, body, draft: false, prerelease: false }),
+    body: JSON.stringify({ tag_name: tag, name: tag, body: fullBody, draft: false, prerelease: false }),
   });
   console.log(`Published GitHub Release ${tag}: ${release.html_url}`);
 }
