@@ -17,7 +17,7 @@
     "gen:scenarios": "node scripts/gen-scenarios.mjs",
     "list": "tsx src/cli.ts list",
     "locators": "tsx src/cli.ts locators",
-    "discover": "tsx src/cli.ts discover --platform android",
+    "discover": "tsx src/cli.ts discover",
     "api": "tsx src/cli.ts api",
     "appium:start": "node scripts/appium-start.mjs",
     "appium:install": "node scripts/appium-start.mjs --drivers uiautomator2,xcuitest",
