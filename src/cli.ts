@@ -260,7 +260,9 @@ async function main(): Promise<void> {
     recordMode = next === 'on-failure' ? 'on-failure' : 'all';
   }
   const record = recordMode !== 'off';
-  const recordTimeLimit = Math.max(5, Number(arg('record-time-limit', '180') ?? 180));
+  // Chunk length (default 150s, safely below the 180s Android screenrecord cap; allows stop/start overhead).
+  const recordChunkSec = Math.max(3, Math.min(150, Number(arg('record-chunk', '150') ?? 150)));
+  const recordTimeLimit = Math.max(0, Number(arg('record-time-limit', '0') ?? 0));
   const noReset = !process.argv.includes('--reset');
   const dryRun = process.argv.includes('--dry-run');
   const skipUnavailable = process.argv.includes('--skip-unavailable');
@@ -419,6 +421,8 @@ async function main(): Promise<void> {
         console.log(`\n▶ ${def.feature ? `[${def.feature}] ` : ''}${def.name} [${app.name} / ${engine.name} / ${device.name}]${suffix}`);
         let timedOut = false;
         let videoPath: string | undefined;
+        let videoChunks: import('./types.ts').VideoChunkInfo[] | undefined;
+        let videoPlaylist: string | undefined;
         try {
           const steps = await withTimeout(
             (async () => {
@@ -427,8 +431,13 @@ async function main(): Promise<void> {
                 throwOnError: false,
                 trace,
                 record,
+                recordChunkSec,
                 recordTimeLimitSec: recordTimeLimit,
-                onVideoSaved: (p) => { videoPath = p; },
+                onVideoSaved: (video, chunks, playlist) => {
+                  videoPath = video;
+                  videoChunks = chunks;
+                  videoPlaylist = playlist;
+                },
               });
             })(),
             scenarioTimeoutMs,
@@ -449,7 +458,10 @@ async function main(): Promise<void> {
             name: def.name, device: device.name, engine: engine.name,
             status: failedStep ? 'failed' : 'passed', durationMs: Date.now() - start,
             steps, attempts, feature: def.feature,
-            ...(videoPath ? { video: videoPath, timeline } : {}),
+            ...(videoPath ? { video: videoPath } : {}),
+            ...(videoChunks?.length ? { videoChunks } : {}),
+            ...(videoPlaylist ? { videoPlaylist } : {}),
+            ...((videoPath || videoChunks?.length) ? { timeline } : {}),
           };
           if (failedStep) console.error(`  ❌ Failed at "${failedStep.name}": ${failedStep.error}`);
           else console.log(`  ✅ Passed (${steps.length} steps)`);
@@ -476,9 +488,16 @@ async function main(): Promise<void> {
         const shouldRetry = retryOn === 'all' || (retryOn === 'infra' && isInfraFailure);
         if (!shouldRetry || attempt === retry) break;
       }
-      if (lastResult && recordMode === 'on-failure' && lastResult.status === 'passed' && lastResult.video) {
-        try { (await import('node:fs')).rmSync(lastResult.video, { force: true }); } catch { /* ignore */ }
+      if (lastResult && recordMode === 'on-failure' && lastResult.status === 'passed' && (lastResult.video || lastResult.videoChunks?.length)) {
+        const fs = await import('node:fs');
+        try {
+          if (lastResult.video) fs.rmSync(lastResult.video, { force: true });
+          for (const c of lastResult.videoChunks ?? []) fs.rmSync(c.path, { force: true });
+          if (lastResult.videoPlaylist) fs.rmSync(lastResult.videoPlaylist, { force: true });
+        } catch { /* ignore */ }
         delete lastResult.video;
+        delete lastResult.videoChunks;
+        delete lastResult.videoPlaylist;
         delete lastResult.timeline;
       }
       if (lastResult) out.push(lastResult);

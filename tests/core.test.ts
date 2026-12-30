@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
@@ -242,6 +242,56 @@ test('scenario recording: starts/stops video and records step offsets (fake engi
     assert.equal(steps.length, 1);
     assert.equal(typeof steps[0].videoStartMs, 'number');
     assert.equal(typeof steps[0].videoEndMs, 'number');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('video-recorder: chunks are recorded, playlist written and media timeline remapped', async () => {
+  const { ChunkedVideoRecorder, remapStepsToMediaTimeline } = await import('../src/video-recorder.ts');
+  const dir = mkdtempSync(resolve(tmpdir(), 'rn-e2e-chunk-'));
+  try {
+    const calls: string[] = [];
+    const fakeEngine = {
+      name: 'fake',
+      async startVideo() { calls.push('start'); },
+      async stopVideo(p: string) { calls.push('stop'); writeFileSync(p, 'chunk'); return p; },
+    } as never;
+    const rec = new ChunkedVideoRecorder(fakeEngine, resolve(dir, 'demo'), { chunkSec: 30 });
+    await rec.start();
+    await new Promise((r) => setTimeout(r, 50));
+    const result = await rec.stop();
+    assert.ok(result.chunks.length >= 1, 'expected at least one chunk');
+    assert.ok(existsSync(resolve(dir, 'demo.playlist.json')));
+    assert.equal(calls[0], 'start');
+    assert.equal(calls.at(-1), 'stop');
+
+    // Remap wall-clock steps into the concatenated media timeline
+    const steps = [{ name: 's', status: 'passed' as const, durationMs: 10, videoStartMs: 200, videoEndMs: 300 }];
+    remapStepsToMediaTimeline(steps, [{ path: 'a', startMs: 0, endMs: 100, durationMs: 50 }, { path: 'b', startMs: 100, endMs: 400, durationMs: 200 }]);
+    assert.equal(steps[0].videoStartMs, 50 + 100);
+    assert.equal(steps[0].videoEndMs, 50 + 200);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('video-recorder: merges chunks with ffmpeg when available, otherwise keeps chunks', async () => {
+  const { mergeChunksWithFfmpeg } = await import('../src/video-recorder.ts');
+  const dir = mkdtempSync(resolve(tmpdir(), 'rn-e2e-merge-'));
+  try {
+    const a = resolve(dir, 'a.mp4'); const b = resolve(dir, 'b.mp4'); const out = resolve(dir, 'out.mp4');
+    writeFileSync(a, 'A'); writeFileSync(b, 'B');
+    // a fake ffmpeg that copies the last input's content to the output argument
+    const fake = resolve(dir, 'ffmpeg');
+    writeFileSync(fake, '#!/bin/sh\necho merged > "$(eval echo \\"${$#}\\" 2>/dev/null || echo out)"\nexit 0\n', { mode: 0o755 });
+    // simplest deterministic fake: read args, write to the final argument
+    writeFileSync(fake, '#!/bin/sh\nif [ "$1" = "-version" ]; then echo ffmpeg; exit 0; fi\nfor last; do :; done\necho mergeddata > "$last"\nexit 0\n', { mode: 0o755 });
+    const merged = mergeChunksWithFfmpeg([a, b], out, fake);
+    assert.equal(merged, out);
+    assert.ok(existsSync(out));
+    // missing binary → no merge
+    assert.equal(mergeChunksWithFfmpeg([a, b], out, resolve(dir, 'no-such-ffmpeg')), undefined);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

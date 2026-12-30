@@ -57,10 +57,18 @@ export function writeHtml(results: ScenarioResult[], outDir: string): string {
             `</li>`,
         )
         .join('');
-      const video = r.video
-        ? `<p><a href="${escapeHtml(relative(outDir, r.video))}">🎥 Watch recording</a>` +
-          (r.timeline?.length ? ` <small>(${r.timeline.length} steps)</small>` : '') + `</p>`
-        : '';
+      let video = '';
+      if (r.video) {
+        video += `<p><a href="${escapeHtml(relative(outDir, r.video))}">🎥 Watch recording</a>` +
+          (r.timeline?.length ? ` <small>(${r.timeline.length} steps)</small>` : '') + `</p>`;
+      } else if (r.videoChunks?.length) {
+        const parts = r.videoChunks
+          .map((c, i) => `<a href="${escapeHtml(relative(outDir, c.path))}">part ${i + 1}</a>`)
+          .join(' · ');
+        video += `<p>🎥 Recording parts: ${parts}` +
+          (r.videoPlaylist ? ` · <a href="${escapeHtml(relative(outDir, r.videoPlaylist))}">playlist</a>` : '') +
+          (r.timeline?.length ? ` <small>(${r.timeline.length} steps)</small>` : '') + `</p>`;
+      }
       return `<section><h3 style="color:${color}">${r.status === 'passed' ? '✅' : '❌'} ${escapeHtml(r.name)}</h3>` +
         `<p><small>Engine: ${escapeHtml(r.engine)} · Device: ${escapeHtml(r.device)} · ` +
         `${(r.durationMs / 1000).toFixed(1)}s</small></p>${video}<ul>${steps}</ul></section>`;
@@ -81,11 +89,13 @@ ul{line-height:1.8}section{border-bottom:1px solid #eee;padding:1rem 0}</style><
 /** Per-scenario step timeline relative to the video start (for replay/jump-to-step). */
 export function writeTimeline(results: ScenarioResult[], outDir: string): string | undefined {
   const entries = results
-    .filter((r) => r.video || r.timeline?.length)
+    .filter((r) => r.video || r.videoChunks?.length || r.timeline?.length)
     .map((r) => ({
       scenario: r.name,
       device: r.device,
       video: r.video ? relative(outDir, r.video) : undefined,
+      videoChunks: r.videoChunks?.map((c) => ({ path: relative(outDir, c.path), startMs: c.startMs, endMs: c.endMs })),
+      videoPlaylist: r.videoPlaylist ? relative(outDir, r.videoPlaylist) : undefined,
       timeline: r.timeline ?? [],
     }));
   if (entries.length === 0) return undefined;

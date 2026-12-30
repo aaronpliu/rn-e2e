@@ -150,6 +150,16 @@ export interface StepResult {
   screenshot?: string;
 }
 
+/** One recorded video chunk (for long recordings split at the platform cap) */
+export interface VideoChunkInfo {
+  path: string;
+  /** Start/end offsets relative to the scenario's recording start (wall clock, ms) */
+  startMs: number;
+  endMs: number;
+  /** Actual media duration of the chunk (ms), when known */
+  durationMs?: number;
+}
+
 /** Result of a scenario execution */
 export interface ScenarioResult {
   name: string;
@@ -164,6 +174,10 @@ export interface ScenarioResult {
   feature?: string;
   /** Screen recording video of the scenario (path), when --record is enabled */
   video?: string;
+  /** Ordered video chunks when the recording was split (unmerged when ffmpeg is unavailable) */
+  videoChunks?: VideoChunkInfo[];
+  /** Playlist file path describing the chunks (written when recording is chunked) */
+  videoPlaylist?: string;
   /** Timeline of steps relative to video start (ms) for replay/jump-to-step */
   timeline?: Array<{ name: string; status: 'passed' | 'failed'; startMs: number; endMs: number; durationMs: number }>;
 }

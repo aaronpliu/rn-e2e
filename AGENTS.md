@@ -41,7 +41,7 @@ an external app test project.
 - Phone farm: `npm run test:android -- --app <app-key> --device phone-1 --device phone-2 --reset --timeout 300000`
 - Scaffold external project: `npm run init -- --dir ../my-app-tests --app <app-key> --package com.example.app`
 - Preview: `npm run test:android -- --app <app-key> --dry-run` or `--filter <text>`
-- Record video evidence: `npm run test:android -- --app <app-key> --record [on-failure]`
+- Record video evidence: `npm run test:android -- --app <app-key> --record [on-failure]` (chunked, unlimited; `--record-chunk <sec>`, `--record-time-limit <sec>`)
 - Start Appium: `npm run appium:start`
 - Standalone API call: `npm run api -- --endpoint <group.path> [--body JSON] [--param k=v]`
 - External app project: `E2E_ROOT=/path/to/project npm run test:android -- --app <app-key>`

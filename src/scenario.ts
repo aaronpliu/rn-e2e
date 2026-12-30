@@ -17,8 +17,9 @@
  * On failure a screenshot is saved automatically so QA can review the evidence.
  */
 
-import type { Engine, StepResult } from './types.ts';
+import type { Engine, StepResult, VideoChunkInfo } from './types.ts';
 import { ApiClient, type ApiCallOptions, type ApiResponse } from './api.ts';
+import { ChunkedVideoRecorder, remapStepsToMediaTimeline } from './video-recorder.ts';
 
 /** QA-facing API helper (unified entrance for HTTP calls inside scenarios) */
 export interface ScenarioApi {
@@ -151,12 +152,14 @@ export interface RunScenarioOptions {
   trace?: boolean;
   /** Record a screen video for this scenario (optional, off by default) */
   record?: boolean;
-  /** Max recording length in seconds (default 180 for Android adb screenrecord) */
+  /** Length of each video chunk in seconds (kept below the 180s Android cap). Default 150. */
+  recordChunkSec?: number;
+  /** Optional overall recording limit in seconds (0 = unlimited). Default 0. */
   recordTimeLimitSec?: number;
   /** Optional callback fired once recording is ready with the video start epoch */
   onVideoStart?: (startedAt: number) => void;
-  /** Optional callback fired after the video file is saved */
-  onVideoSaved?: (path: string) => void;
+  /** Optional callback fired after the recording is finalised (merged video or chunk list) */
+  onVideoSaved?: (path: string | undefined, chunks: VideoChunkInfo[], playlist?: string) => void;
 }
 
 export async function runScenario(
@@ -171,13 +174,18 @@ export async function runScenario(
   const steps: StepResult[] = [];
   let stepIndex = 0;
 
-  // Start screen recording (optional). Failures must not fail the scenario.
+  // Start chunked screen recording (optional, unlimited length). Failures must not fail the scenario.
+  const recorder = recordVideo
+    ? new ChunkedVideoRecorder(engine, `${artifactDir}/${def.name.replace(/\s+/g, '-')}`, {
+        chunkSec: options.recordChunkSec,
+        timeLimitSec: options.recordTimeLimitSec,
+      })
+    : undefined;
   let videoStartedAt = 0;
   let videoStarted = false;
-  if (recordVideo && engine.startVideo) {
+  if (recorder?.available) {
     try {
-      await engine.startVideo({ timeLimitSec: options.recordTimeLimitSec });
-      videoStartedAt = Date.now();
+      videoStartedAt = await recorder.start();
       videoStarted = true;
       options.onVideoStart?.(videoStartedAt);
     } catch {
@@ -327,12 +335,15 @@ export async function runScenario(
         // Teardown failure must not hide the scenario result
       }
     }
-    // Stop recording before returning (also on failure)
-    if (videoStarted && engine.stopVideo) {
-      const videoPath = `${artifactDir}/${def.name.replace(/\s+/g, '-')}.mp4`;
+    // Finalise recording before returning (also on failure)
+    if (recorder && videoStarted) {
       try {
-        await engine.stopVideo(videoPath);
-        options.onVideoSaved?.(videoPath);
+        const result = await recorder.stop();
+        if (result.chunks.length > 0) {
+          remapStepsToMediaTimeline(steps, result.chunks);
+          const playlist = `${artifactDir}/${def.name.replace(/\s+/g, '-')}.playlist.json`;
+          options.onVideoSaved?.(result.video, result.chunks, playlist);
+        }
       } catch {
         // Recording save failure must not hide scenario result
       }
