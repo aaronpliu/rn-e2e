@@ -34,7 +34,7 @@ an external app test project.
 - Check environment: `npm run doctor`
 - Typecheck: `npm run typecheck`
 - List locators by page: `npm run locators`
-- Auto-generate page locators: `npm run discover -- --platform android --generate --page <page>`
+- Auto-generate page locators: `npm run discover -- --platform android --generate --page <page>` (plan only; add `--write` to apply)
 - Generate scenarios from NL specs: `npm run gen:scenarios` (deterministic, no LLM)
 - List scenarios by feature: `npm run list`
 - Run a suite: `npm run test:android -- --app <app-key> --device android-phone`

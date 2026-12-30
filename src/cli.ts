@@ -140,16 +140,27 @@ async function main(): Promise<void> {
     console.log(`Discovered ${elements.length} elements${query ? `, ${shown.length} match "${query}"` : ''}:\n`);
     console.log(formatElements(shown));
 
-    // --generate: write/merge a defineLocators file for the current page
+    // --generate: compare the live page with the existing locator file.
+    //   default  → show a plan (adds/changes/removals + impacted scenarios), do NOT write
+    //   --write  → apply: append new entries, keep existing entries (backup .bak)
     if (process.argv.includes('--generate')) {
       const page = arg('page') ?? 'page';
-      const { buildLocators, writeLocatorFile } = await import('./locator-generator.ts');
+      const write = process.argv.includes('--write');
+      const {
+        buildLocators, planLocatorUpdate, applyLocatorPlan, formatLocatorPlan,
+      } = await import('./locator-generator.ts');
       const candidates = buildLocators(query ? shown : elements);
-      const result = await writeLocatorFile(page, candidates);
-      console.log(`\nGenerated locators for page "${page}": ${result.path}`);
-      console.log(`  added ${result.added.length} new element(s), total ${result.total}`);
-      if (result.added.length > 0) console.log(`  new names: ${result.added.join(', ')}`);
-      console.log('  Review aliases/names as needed; run `npm run locators` to verify.');
+      const plan = await planLocatorUpdate(page, candidates);
+      console.log(`\n${formatLocatorPlan(plan)}`);
+      if (write) {
+        const result = applyLocatorPlan(plan);
+        console.log(`\n✅ Applied to ${result.path} (added ${result.added.length} new element(s), total ${result.total})`);
+        if (result.backupPath) console.log(`   backup: ${result.backupPath}`);
+        console.log('   Review aliases/names as needed; run `npm run locators` to verify.');
+      } else {
+        console.log('\nNothing written. Review the plan above, then re-run with --write to apply.');
+        console.log('Changed entries are NOT auto-overwritten — edit them manually after review if needed.');
+      }
     }
     return;
   }

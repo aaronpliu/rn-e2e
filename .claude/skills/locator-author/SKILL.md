@@ -42,10 +42,14 @@ Turn a QA's plain-language description of a screen into a page locator file —
    npm run discover -- --platform android --match "settings button"
    ```
 
-   `--generate` writes a ready-to-use `defineLocators` file (existing names are kept,
-   new elements appended; ambiguous shared resource-ids are dropped in favour of
-   content-desc; icon glyphs/URLs/debug text are filtered). QA then only reviews/renames
-   aliases — no manual property lookup or JSON/TS authoring needed.
+   `--generate` **plans** the update: it compares the live page with the existing
+   locator file and reports `added` / `changed` (before → after) / `not-on-screen`
+   (kept, may be stale) / unchanged, plus which referenced scenarios are impacted and
+   which entries are unused by any scenario. Nothing is written until `--write`.
+   On `--write`, new elements are appended, existing entries are preserved (changed ones
+   are NOT auto-overwritten), and a `.bak` backup is created. Ambiguous shared
+   resource-ids are dropped in favour of content-desc; icon glyphs/URLs/debug text
+   are filtered.
 
    This prints every element's real properties and suggested strategies.
 

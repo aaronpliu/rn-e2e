@@ -271,7 +271,10 @@ QA writes only natural language:
 ```bash
 # 1) Open the target screen on the device, then auto-generate its locators:
 E2E_ROOT=../my-app-tests npm run discover -- --platform android --device <dev> --generate --page login
-#    -> writes ../my-app-tests/locators/login.ts (defineLocators). Review/rename aliases if needed.
+#    -> shows a plan (added/changed/not-on-screen + impacted scenarios); nothing written yet.
+#    Review it, then add --write to apply:
+E2E_ROOT=../my-app-tests npm run discover -- --platform android --device <dev> --generate --page login --write
+#    -> writes/merges ../my-app-tests/locators/login.ts (keeps a .bak backup).
 
 # 2) Write scenarios/<app>/<feature>/<name>.nl.md (plain language steps).
 
@@ -284,6 +287,20 @@ E2E_ROOT=../my-app-tests npm run test:android -- --app myapp --feature <app>/<fe
 ```
 
 `gen:scenarios --check` verifies NL/generated sync for CI.
+
+#### Regenerating after the page changes
+
+`--generate` is safe to re-run: it diffs the live page against the existing locator file and
+prints a plan before touching anything:
+
+- `added` — new elements found on the page (appended on `--write`)
+- `changed` — same logical name but different strategies; **not auto-overwritten** — QA reviews before/after and edits manually
+- `not on current screen` — existing entries missing from this scan (kept; may be stale or just off-screen)
+- `unchanged` — same strategies
+- `⚠ referenced by scenarios` — changed/removed entries that test scripts use (impact analysis)
+- `ℹ not referenced by any scenario` — cleanup candidates
+
+Run without `--write` to review; re-run with `--write` to apply (backup `.bak` created).
 
 ### 4.3 Authoring scenarios in natural language (no code needed)
 

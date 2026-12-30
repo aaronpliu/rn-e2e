@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Safe locator regeneration: `discover --generate` now produces a **plan** (added / changed before→after / not-on-screen / unchanged, plus scenario impact analysis and unused-entry cleanup candidates) and writes only with `--write` (keeps existing entries, creates a `.bak` backup; changed entries are never auto-overwritten).
+
 ### Changed
 - Generated locator/scenario imports follow one rule: `#framework/<file>` when the generated file is inside the framework root, otherwise a relative `../..` path (canonicalized for symlinks).
 

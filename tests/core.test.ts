@@ -169,3 +169,26 @@ test('frameworkSpecifier: #framework inside root, relative outside', async () =>
   assert.ok(outside.startsWith('.'), `outside should be relative, got ${outside}`);
   assert.ok(outside.endsWith('src/locators.ts'), `outside should end with src/locators.ts, got ${outside}`);
 });
+
+test('locator diff: classifies added/changed/unchanged/removed and impact', async () => {
+  const { computeLocatorDiff, referencedNames } = await import('../src/locator-generator.ts');
+  const existing = {
+    a: { strategies: [{ kind: 'testId' as const, value: 'login.a' }] },
+    b: { strategies: [{ kind: 'testId' as const, value: 'login.b' }] },
+    c: { strategies: [{ kind: 'testId' as const, value: 'login.c' }] },
+  };
+  const discovered = {
+    a: { strategies: [{ kind: 'testId' as const, value: 'login.a' }] },          // unchanged
+    b: { strategies: [{ kind: 'testId' as const, value: 'login.b2' }] },         // changed
+    d: { strategies: [{ kind: 'testId' as const, value: 'login.d' }] },          // added
+  };
+  const diff = computeLocatorDiff(existing, discovered);
+  assert.deepEqual(diff.unchanged, ['a']);
+  assert.equal(diff.changed.length, 1);
+  assert.equal(diff.changed[0].name, 'b');
+  assert.deepEqual(diff.added, ['d']);
+  assert.deepEqual(diff.removed, ['c']);
+
+  const refs = referencedNames("await t.tap('b'); await t.see('a'); await t.waitUntil('d');");
+  assert.deepEqual([...refs].sort(), ['a', 'b', 'd']);
+});
