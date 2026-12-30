@@ -35,7 +35,7 @@ an external app test project.
 - Typecheck: `npm run typecheck`
 - List locators by page: `npm run locators`
 - Auto-generate page locators: `npm run discover -- --platform android --generate --page <page>` (plan only; add `--write` to apply)
-- Generate scenarios from NL specs: `npm run gen:scenarios` (deterministic, no LLM); one spec only: `npm run gen:scenarios -- <file>`
+- Generate scenarios from NL specs: `npm run gen:scenarios` (deterministic, no LLM; every step needs a **confirmed** element binding); one spec only: `npm run gen:scenarios -- <file>`; confirm bindings: `npm run gen:scenarios -- --bind <file>`
 - List scenarios by feature: `npm run list`
 - Run a suite: `npm run test:android -- --app <app-key> --device android-phone`
 - Phone farm: `npm run test:android -- --app <app-key> --device phone-1 --device phone-2 --reset --timeout 300000`
@@ -63,14 +63,15 @@ Page files are auto-loaded — no manual index edit. Verify with `npm run locato
 
 Use the **scenario-author** skill at `.claude/skills/scenario-author/SKILL.md`
 (mirror: `scenario-author.skill.md` in project root). QA describes a flow in plain
-language (any language); the agent maps words to logical names via `description` +
-`aliases` in `locators/*.ts` and writes a `scenarios/<app>/<feature>/*.spec.ts`
-using only DSL verbs. If a step has no matching logical element, the agent runs
-`npm run discover -- --platform <ios|android> --match "<step>"` to auto-discover the
-element's real properties and generates the registry entry. NL specs live in feature
-folders as `*.nl.md`; generated counterparts are `*-generated.spec.ts`. Run
-`npm run gen:scenarios` and `npm run list`. CI runs only generated `.spec.ts` with
-zero LLM calls.
+language (any language); the agent binds each step to a logical name in `locators/*.ts`
+and writes a `scenarios/<app>/<feature>/*.spec.ts` using only DSL verbs. Bindings are
+always **confirmed explicitly** — inline `{{logicalName}}` reference, a `## Elements`
+section, or the locked `<name>.bindings.json`; the generator never guesses. If a step has
+no binding, the agent runs `npm run discover -- --platform <ios|android> --match "<step>"`
+to auto-discover the element's real properties and generates the registry entry, then
+confirms the binding. NL specs live in feature folders as `*.nl.md`; generated counterparts
+are `*-generated.spec.ts`. Run `npm run gen:scenarios` and `npm run list`. CI runs only
+generated `.spec.ts` with zero LLM calls.
 
 ## Releases
 

@@ -245,28 +245,62 @@ npm run test:android -- --app myapp --feature <app>/<feature> --record on-failur
 | Step | Guarantee |
 |---|---|
 | `discover --generate` | Never overwrites silently: `changed` entries are **not** auto-applied, existing names always win, a `.bak` backup is kept |
-| `gen:scenarios` | Deterministic and LLM-free; unmatched NL steps become `// TODO` comments instead of guesses |
+| `gen:scenarios` | Deterministic and LLM-free; every step must have a **confirmed** element binding or the command fails |
 | `gen:scenarios --check` | Fails when a `*.nl.md` has no up-to-date `*-generated.spec.ts` (CI gate) |
 | `gen:scenarios -- <file>` | Regenerates a single spec (by file name, path, or path fragment) |
+| `gen:scenarios -- --bind <file>` | Interactive helper to confirm the missing element bindings |
 
-**How a step is matched to an element** (in order of precedence):
+**How a step is bound to an element — confirmed, never guessed**
 
-1. **Explicit mapping** in the spec — a `## Elements` section pins a phrase to a logical name:
-   ```markdown
-   ## Elements
+Every step must resolve to a **confirmed** logical name. There are exactly three sources,
+in this order of precedence:
 
-   home page greeting: welcomeText
-   Chinese subject: chineseCard
-   ```
-2. **Alias match** — the phrase contains a locator `alias` (word-boundary aware, so `login`
-   does not match `loginTextinput1`).
-3. **Bilingual synonym** — common English UI wording maps to the app's real UI labels
-   (`login` → `登录`, `student` → `学生`, `username` → `账号`, …).
-4. **Logical name / description** match.
+| # | Source | Example |
+|---|---|---|
+| 1 | **Inline reference** in the step | `Tap the {{loginButton}}` |
+| 2 | **`## Elements` section** in the spec | `Tap the Login button: loginButton` |
+| 3 | **Locked binding file** `<name>.bindings.json` | written automatically on first generation |
 
-Anything below a confidence threshold is reported as a `// TODO` (never a silent guess), and
-the summary tells you how to fix it: generate the missing page locators, add an `## Elements`
-mapping, or extend the locator `aliases`.
+The generated script only ever references the confirmed name:
+
+```ts
+await t.tap('loginButton'); // Tap the Login button.
+```
+
+If a step has **no confirmed binding**, generation **fails** (exit code 1) — no script is
+written for that spec, so a wrong element can never reach a test run. The output shows the
+unbound step plus **ranked candidate hints** (similarity only, never auto-applied) and the
+three ways to confirm it:
+
+```
+✗ scenarios/lexue/login/lexue-login.nl.md (2 unbound step(s))
+    unbound step: Tap the Login button.
+    candidates (confirm one):
+      - loginButton1 — Button "登录"
+      - loginPressable1 — Button "login-pressable-1"
+```
+
+**Confirming interactively** (writes the lock file for you):
+
+```bash
+npm run gen:scenarios -- --bind lexue-login.nl.md
+# Step: Tap the Login button.
+#   1) loginButton1 — Button "登录"
+#   2) loginPressable1 — Button "login-pressable-1"
+# Logical element name (empty to skip): 1
+```
+
+The lock file `<name>.bindings.json` records the confirmed step → element pairs, so later
+regenerations stay exact even if the NL wording changes, and no re-confirmation is needed:
+
+```json
+{
+  "steps": {
+    "Tap the Login button.": "loginButton1"
+  },
+  "updatedAt": "2026-12-30T07:54:50.808Z"
+}
+```
 | `test --record` | Video evidence per scenario; unlimited length (clips rotate and merge with ffmpeg) |
 
 #### Regenerating after the page changes

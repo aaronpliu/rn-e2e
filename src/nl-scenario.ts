@@ -1,15 +1,20 @@
 /**
  * Deterministic natural-language → scenario generator (zero LLM calls).
  *
- * Parses a `*.nl.md` spec's numbered steps, matches each step's intent + logical
- * element (via locator aliases/descriptions), and produces a `*.spec.ts` using only
- * DSL verbs from TestContext.
+ * Every step must be bound to a **confirmed** logical element name. A binding comes
+ * from exactly one of these sources — never from fuzzy guessing:
  *
- * This is a best-effort fallback for simple, well-phrased specs. When a step cannot
- * be matched confidently it records a TODO comment instead of guessing silently, so
- * QA / the scenario-author skill can review and refine.
+ *   1. Inline reference in the NL step:  `Tap the {{loginButton}}`
+ *   2. Locked binding file:             `<name>.bindings.json` (written on first
+ *                                        generation and reused afterwards)
+ *
+ * The generated scenario only ever references the confirmed logical name, e.g.
+ * `await t.tap('loginButton')`. Steps without a confirmed binding are reported as
+ * errors (the command exits non-zero) so an incorrect association can never reach
+ * a test run.
  */
 import type { Locator } from './locators.ts';
+import { rankCandidates } from './nl-match.ts';
 
 export interface NlSpec {
   name: string;
@@ -18,9 +23,10 @@ export interface NlSpec {
   tags: string[];
   steps: string[];
   /**
-   * Explicit NL phrase → logical element mapping declared in the spec, e.g.
-   *   `Student role: studentRoleButton`
-   * Overrides fuzzy matching for that phrase (exact, deterministic).
+   * Confirmed bindings declared in the spec's `## Elements` section, e.g.
+   *   `Tap the Login button: loginButton`
+   * The key is the step text (or a phrase contained in it); the value is the
+   * logical element name. These are explicit confirmations, not guesses.
    */
   elementMap: Record<string, string>;
 }
@@ -60,333 +66,148 @@ export function parseNlSpec(markdown: string, fallbackName: string): NlSpec {
     if (inElements) {
       // "phrase: logicalName" (also accepts "=" and "->")
       const mapM = line.match(/^(.+?)\s*(?::|=|-?>)\s*([A-Za-z0-9_]+)$/);
-      if (mapM) elementMap[mapM[1].trim().toLowerCase()] = mapM[2].trim();
+      if (mapM) elementMap[mapM[1].trim()] = mapM[2].trim();
     }
   }
   return { name: name || fallbackName, app, feature, tags, steps, elementMap };
 }
 
-interface Match {
-  name: string;
-  score: number;
+export interface GeneratedScenario {
+  code: string;
+  /** Steps without a confirmed binding (generation fails when not empty) */
+  unresolved: string[];
+  /** Confirmed step → logical name bindings used to produce this code */
+  bindings: Record<string, string>;
+  /** Candidate hints for unbound steps (ranked; for the user to confirm) */
+  hints: Record<string, Array<{ name: string; score: number; description?: string }>>;
 }
 
-/** True when the locator description/aliases look like an action button. */
-function looksLikeButton(loc: Locator): boolean {
-  const d = (loc.description ?? '').toLowerCase();
-  if (/\bbutton\b/.test(d)) return true;
-  if ((loc.aliases ?? []).some((a) => /\b(start|open|tap|select)\b/i.test(a))) return true;
-  return false;
+/** A locked binding file: `<name>.bindings.json` next to the NL spec. */
+export interface BindingFile {
+  /** NL step text (verbatim) → confirmed logical element name */
+  steps: Record<string, string>;
+  updatedAt?: string;
 }
 
-/**
- * Minimum score required to accept a match. Below this the phrase is treated as
- * unmatched (reported as a TODO) instead of guessing a wrong element.
- */
-export const MIN_MATCH_SCORE = 3;
+/** Inline reference in a NL step: `Tap the {{loginButton}}` */
+export const INLINE_REF = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 
-/**
- * Bilingual UI vocabulary: common English QA wording → Chinese UI labels.
- * Used when a locator's aliases are the app's real (Chinese) UI text, so that
- * English natural-language steps still resolve to the right logical element.
- */
-const UI_SYNONYMS: Array<[RegExp, string[]]> = [
-  [/\bstudent\b|student role|learner/i, ['学生']],
-  [/\bteacher\b|teacher role/i, ['教师']],
-  [/\badmin(?:istrator)?\b/i, ['管理员']],
-  [/\bguest\b/i, ['访客']],
-  [/\bparent\b/i, ['家长']],
-  [/\blogin\b|log in|sign in|submit login/i, ['登录']],
-  [/\blogout\b|log out|sign out/i, ['退出登录', '退出']],
-  [/\bregister\b|sign up/i, ['注册']],
-  [/\busername\b|user name|account\b|login input/i, ['账号', '用户名', '账号输入框']],
-  [/\bpassword\b|pwd/i, ['密码', '密码输入框']],
-  [/\bhome\b|homepage/i, ['首页', '主页']],
-  [/\bwelcome\b|greeting|hello/i, ['欢迎', '欢迎语']],
-  [/\bprofile\b|\bme\b|mine/i, ['我的', '个人中心']],
-  [/\bcourse(s)?\b/i, ['课程']],
-  [/\btask(s)?\b/i, ['任务']],
-  [/\bschool life\b/i, ['校园生活']],
-  [/\barena\b|ranked match|battle/i, ['排位赛', '对战']],
-  [/\bchinese\b/i, ['语文']],
-  [/\benglish\b/i, ['英语']],
-  [/\bmath\b|mathematics/i, ['数学']],
-  [/\bsearch\b/i, ['搜索']],
-  [/\bsettings?\b/i, ['设置']],
-  [/\bnext\b/i, ['下一步']],
-  [/\bconfirm\b|\bok\b/i, ['确定', '确认']],
-  [/\bcancel\b/i, ['取消']],
-  [/\bsubmit\b/i, ['提交']],
-  [/\bsave\b/i, ['保存']],
-  [/\bdelete\b|remove/i, ['删除']],
-  [/\bback\b/i, ['返回']],
-  [/\bchinese subject\b/i, ['语文']],
-];
-
-/** Extract synonym hints (Chinese UI labels) that the phrase implies. */
-function synonymHints(phrase: string): string[] {
+/** Extract every inline `{{logicalName}}` reference from a step. */
+export function inlineRefs(step: string): string[] {
   const out: string[] = [];
-  for (const [re, words] of UI_SYNONYMS) {
-    if (re.test(phrase)) out.push(...words);
-  }
+  for (const m of step.matchAll(INLINE_REF)) out.push(m[1]);
   return out;
 }
 
-/** Tokenize a phrase into comparable words (latin words + CJK characters). */
-function tokenize(text: string): string[] {
-  const lower = text.toLowerCase();
-  const words = lower.match(/[a-z0-9]+/g) ?? [];
-  const cjk = [...lower].filter((c) => /[一-鿿]/.test(c));
-  return [...words, ...cjk];
-}
-
-/** True when the alias looks like a generated technical id rather than UI text. */
-function isTechnicalAlias(alias: string): boolean {
-  return /^[a-z0-9]+([-_.][a-z0-9]+)+$/i.test(alias) && /\d/.test(alias);
+/** Remove inline references from a step, leaving readable prose. */
+export function stripInlineRefs(step: string): string {
+  return step
+    .replace(INLINE_REF, '')
+    .replace(/\s+([.,;:!?])/g, '$1')   // tidy " ." → "."
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 }
 
 /**
- * Score a single alias against a phrase.
- * - Exact word-boundary hits score highest (avoid "login" matching "loginTextinput1").
- * - CJK substring hits score by length (Chinese has no word boundaries).
+ * Resolve the confirmed logical element for a step.
+ * Precedence: inline `{{name}}` reference → locked binding file entry.
+ * Returns undefined when the step has no confirmed binding.
  */
-function scoreAlias(phrase: string, alias: string): number {
-  const p = phrase.toLowerCase();
-  const a = alias.toLowerCase().trim();
-  if (!a) return 0;
-  if (/[一-鿿]/.test(a)) {
-    // CJK: plain substring match, scored by alias length
-    return p.includes(a) ? a.length + 5 : 0;
-  }
-  // Latin: require a word boundary so "login" does not match "loginTextinput1"
-  const escaped = a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i');
-  if (re.test(p)) return a.length + 5;
-  // Whole-token equality inside a compound alias (e.g. alias "login button" vs phrase "login")
-  if (p.split(/[^a-z0-9]+/).includes(a)) return a.length + 3;
-  return 0;
-}
-
-/** Match a phrase to a logical element via aliases/description/name. */
-export function matchLogicalName(
-  phrase: string,
-  locators: Record<string, Locator>,
-  options: { preferNonButton?: boolean } = {},
-): Match | undefined {
-  const hints = synonymHints(phrase);
-  let best: Match | undefined;
-
-  for (const [name, loc] of Object.entries(locators)) {
-    let score = 0;
-
-    // 1) Direct alias hits (UI text, English aliases)
-    for (const alias of loc.aliases ?? []) {
-      score = Math.max(score, scoreAlias(phrase, alias));
-    }
-
-    // 2) Synonym hints (English phrase → Chinese UI label used by the app)
-    if (hints.length > 0) {
-      for (const alias of loc.aliases ?? []) {
-        for (const hint of hints) {
-          if (alias.toLowerCase() === hint.toLowerCase()) score = Math.max(score, hint.length + 6);
-          else if (alias.toLowerCase().includes(hint.toLowerCase())) score = Math.max(score, hint.length + 2);
-        }
-      }
-    }
-
-    // 3) Description words (only meaningful, distinctive words)
-    if (score === 0 && loc.description) {
-      const words = loc.description.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
-      const hit = words.filter((w) => new RegExp(`(^|[^a-z0-9])${w}([^a-z0-9]|$)`).test(phrase.toLowerCase())).length;
-      if (hit > 0) score = hit * 2;
-    }
-
-    // 4) The logical name itself appearing in the phrase
-    if (score === 0 && phrase.toLowerCase().includes(name.toLowerCase())) score = name.length;
-
-    if (score > 0) {
-      if (options.preferNonButton && looksLikeButton(loc)) score = Math.max(1, score - 10);
-      if (!best || score > best.score) best = { name, score };
-    }
-  }
-
-  // Reject weak/guessed matches — report a TODO instead
-  if (!best || best.score < MIN_MATCH_SCORE) return undefined;
-  return best;
-}
-
-/** Find every logical element whose alias/name appears in the phrase (ordered by appearance). */
-export function matchAllLogicalNames(
-  phrase: string,
-  locators: Record<string, Locator>,
-): string[] {
-  const p = phrase.toLowerCase();
-  const hits: Array<{ name: string; pos: number; score: number }> = [];
-  for (const [name, loc] of Object.entries(locators)) {
-    let bestScore = 0;
-    let bestPos = -1;
-    const candidates = [...(loc.aliases ?? []), name];
-    for (const alias of candidates) {
-      const a = alias.toLowerCase();
-      if (!a) continue;
-      const idx = p.indexOf(a);
-      // Latin aliases need a word boundary so "login" does not match "loginTextinput1"
-      const boundaryOk = /[一-鿿]/.test(a)
-        || idx >= 0
-        || new RegExp(`(^|[^a-z0-9])${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(p);
-      if (boundaryOk && a.length > bestScore) {
-        bestScore = a.length;
-        bestPos = idx >= 0 ? idx : p.length;
-      }
-    }
-    if (bestScore >= MIN_MATCH_SCORE) hits.push({ name, pos: bestPos, score: bestScore });
-  }
-  // Remove overlapping duplicates (e.g. "login" and "login button" both matching same span)
-  hits.sort((a, b) => a.pos - b.pos || b.score - a.score);
-  const chosen: Array<{ name: string; pos: number; len: number }> = [];
-  for (const h of hits) {
-    const overlaps = chosen.some((c) => h.pos < c.pos + c.len && c.pos < h.pos + h.score);
-    if (!overlaps) chosen.push({ name: h.name, pos: h.pos, len: h.score });
-  }
-  return chosen.sort((a, b) => a.pos - b.pos).map((c) => c.name);
-}
-
-export interface GeneratedScenario {
-  code: string;
-  /** Steps that could not be mapped (kept as TODO) */
-  unresolved: string[];
-}
-
-/**
- * Resolve an explicit NL phrase → logical element mapping for a step.
- * The mapped phrase must appear in the step text; the verb comes from the step.
- */
-export function explicitMappingFor(
+export function resolveBinding(
   step: string,
-  elementMap: Record<string, string>,
-): { name: string; verb: 'tap' | 'see' } | undefined {
+  locked: Record<string, string>,
+  declared: Record<string, string> = {},
+): string | undefined {
+  // 1) Inline reference (highest precedence)
+  const refs = inlineRefs(step);
+  if (refs.length > 0) return refs[0];
+  // 2) Locked binding file entry — keyed by the step text as written
+  const trimmed = step.trim();
+  if (locked[trimmed]) return locked[trimmed];
+  const prose = stripInlineRefs(trimmed);
+  if (locked[prose]) return locked[prose];
+  // 3) `## Elements` declaration whose phrase matches the step
+  //    (exact substring, or all significant words of the phrase present in the step)
   const lower = step.toLowerCase();
-  for (const [phrase, name] of Object.entries(elementMap)) {
+  for (const [phrase, name] of Object.entries(declared)) {
     if (!phrase || !name) continue;
-    if (!lower.includes(phrase.toLowerCase())) continue;
-    const verb: 'tap' | 'see' = /\b(verify|check|confirm|assert|see|expect|ensure)\b|visible/i.test(step) ? 'see' : 'tap';
-    return { name, verb };
+    const p = phrase.toLowerCase().trim();
+    if (!p) continue;
+    if (lower.includes(p)) return name;
+    const words = p.split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+    if (words.length > 0 && words.every((w) => lower.includes(w))) return name;
   }
   return undefined;
 }
 
 /**
- * Generate scenario TypeScript from an NlSpec, using the loaded locator registry
- * for element matching. Returns the code and any unresolved steps.
+ * Detect the DSL verb of a step (independent of the element binding).
+ * Returns the TestContext method name and, for `type`, the value to enter.
+ */
+export function detectVerb(step: string): { method: string; value?: string } {
+  const s = step.trim();
+  const lower = s.toLowerCase();
+
+  if (/^(verify|check|confirm|assert|see|expect|ensure)\b/i.test(s) || /\bis visible\b|\bare visible\b|\bvisible\b/i.test(lower)) {
+    return { method: 'see' };
+  }
+  const typeM = s.match(/^(?:enter|type|input|fill)\s+(.*?)\s+(?:in|into|with)\s+(.*)$/i);
+  if (typeM) return { method: 'type', value: typeM[1].trim() };
+  if (/\b(tap|click|press|select|open|choose)\b/i.test(s)) return { method: 'tap' };
+  if (/\b(scroll|swipe)\b/i.test(s)) return { method: 'scrollUntilVisible' };
+  if (/\bwait\b/i.test(s)) return { method: 'waitUntil' };
+  if (/\b(restart|relaunch)\b/i.test(s)) return { method: 'restartApp' };
+  if (/\breset\b/i.test(s)) return { method: 'resetApp' };
+  if (/\b(back|go back|navigate back)\b/i.test(s)) return { method: 'back' };
+  return { method: 'tap' };
+}
+
+/**
+ * Generate scenario TypeScript from an NlSpec using **confirmed bindings only**.
+ *
+ * A step without a confirmed binding is reported in `unresolved` (with ranked
+ * candidate hints); the caller must fail in that case so an incorrect element
+ * association can never be written to a test script.
  */
 export function generateScenarioCode(
   spec: NlSpec,
   locators: Record<string, Locator>,
   importPath = '#framework/scenario.ts',
+  locked: Record<string, string> = {},
 ): GeneratedScenario {
   const unresolved: string[] = [];
+  const hints: GeneratedScenario['hints'] = {};
+  const bindings: Record<string, string> = {};
   const body: string[] = [];
-  let lastTapped: string | undefined;
 
-  // Flatten compound steps: "select the Student role, verify X, then tap Login"
-  // becomes three steps, so each maps to one DSL verb.
-  const flatSteps: string[] = [];
   for (const step of spec.steps) {
-    const parts = step
-      .trim()
-      .replace(/\bthen\b/gi, ',')
-      .split(/\s*,\s*(?=(?:tap|click|press|select|open|choose|verify|check|confirm|assert|see|expect|ensure|enter|type|input|fill|scroll|swipe|wait|restart|reset|relaunch|go|navigate)\b)/i)
-      .map((p) => p.trim())
-      .filter(Boolean);
-    if (parts.length <= 1) flatSteps.push(step.trim());
-    else {
-      // Drop leading context clauses that contain no actionable verb (e.g. "On the login page")
-      const actionRe = /\b(tap|click|press|select|open|choose|verify|check|confirm|assert|see|expect|ensure|enter|type|input|fill|scroll|swipe|wait|restart|reset|relaunch|back|go)\b/i;
-      const kept = parts.filter((p, i) => i > 0 || actionRe.test(p));
-      flatSteps.push(...kept);
-    }
-  }
-
-  for (const step of flatSteps) {
     const s = step.trim();
-    const lower = s.toLowerCase();
+    const prose = stripInlineRefs(s);
+    const name = resolveBinding(s, locked, spec.elementMap);
 
-    // 0) Explicit mapping from the spec wins over fuzzy matching
-    const explicit = explicitMappingFor(s, spec.elementMap);
-    if (explicit) {
-      body.push(`  await t.${explicit.verb}('${explicit.name}'); // ${s}`);
+    if (!name) {
+      unresolved.push(prose);
+      hints[prose] = rankCandidates(prose, locators);
+      body.push(`  // TODO: no confirmed element binding for: ${prose}`);
       continue;
     }
 
-    // 1. Verify / see (handles "verify A and B" by splitting clauses; one element per clause)
-    if (/^(verify|check|confirm|assert|see|expect|ensure)\b/i.test(s) || /is visible|are visible|visible\b/i.test(lower)) {
-      const clauses = s.replace(/^.*?[:：]\s*/, '').split(/\s+(?:and|&)\s+/i);
-      const matchedNames: string[] = [];
-      for (const clause of clauses) {
-        const m = matchLogicalName(clause, locators, { preferNonButton: true });
-        if (m) matchedNames.push(m.name);
-      }
-      // If a verify matches the element we just tapped, try the other candidates instead
-      const filtered = matchedNames.filter((n) => n !== lastTapped);
-      const unique = [...new Set(filtered.length > 0 ? filtered : matchedNames)];
-      if (unique.length > 0) {
-        for (const n of unique) body.push(`  await t.see('${n}'); // ${s}`);
-      } else {
-        unresolved.push(s);
-        body.push(`  // TODO: could not match element for: ${s}`);
-      }
+    if (!locators[name]) {
+      unresolved.push(prose);
+      hints[prose] = [];
+      body.push(`  // TODO: bound element "${name}" is not defined in locators/`);
       continue;
     }
 
-    // 2. Type / input
-    const typeM = s.match(/^(?:enter|type|input|fill)\s+(.*?)\s+(?:in|into|with)\s+(.*)$/i);
-    if (typeM) {
-      const matched = matchLogicalName(typeM[2], locators);
-      if (matched) {
-        body.push(`  await t.type('${matched.name}', ${JSON.stringify(typeM[1])}); // ${s}`);
-      } else {
-        unresolved.push(s);
-        body.push(`  // TODO: could not match element for: ${s}`);
-      }
-      continue;
-    }
-
-    // 3. Tap / click / open / select / press
-    if (/\b(tap|click|press|select|open|choose)\b/i.test(s)) {
-      const matched = matchLogicalName(s, locators);
-      if (matched) {
-        body.push(`  await t.tap('${matched.name}'); // ${s}`);
-        lastTapped = matched.name;
-      } else {
-        unresolved.push(s);
-        body.push(`  // TODO: could not match element for: ${s}`);
-      }
-      continue;
-    }
-
-    // 4. Scroll / swipe
-    if (/\b(scroll|swipe)\b/i.test(s)) {
-      const matched = matchLogicalName(s, locators);
-      if (matched) body.push(`  await t.scrollUntilVisible('${matched.name}'); // ${s}`);
-      else body.push(`  await t.swipe('down'); // ${s}`);
-      continue;
-    }
-
-    // 5. Wait
-    if (/\bwait\b/i.test(s)) {
-      const matched = matchLogicalName(s, locators);
-      if (matched) body.push(`  await t.waitUntil('${matched.name}'); // ${s}`);
-      else { unresolved.push(s); body.push(`  // TODO: could not match element for: ${s}`); }
-      continue;
-    }
-
-    // 6. Restart / reset
-    if (/\b(restart|relaunch)\b/i.test(s)) { body.push(`  await t.restartApp(); // ${s}`); continue; }
-    if (/\breset\b/i.test(s)) { body.push(`  await t.resetApp(); // ${s}`); continue; }
-    if (/\b(back|go back|navigate back)\b/i.test(s)) { body.push(`  await t.back(); // ${s}`); continue; }
-
-    unresolved.push(s);
-    body.push(`  // TODO: could not match element for: ${s}`);
+    bindings[s.trim()] = name;
+    const { method, value } = detectVerb(prose);
+    if (method === 'type') body.push(`  await t.type('${name}', ${JSON.stringify(value ?? '')}); // ${prose}`);
+    else if (method === 'scrollUntilVisible') body.push(`  await t.scrollUntilVisible('${name}'); // ${prose}`);
+    else if (method === 'waitUntil') body.push(`  await t.waitUntil('${name}'); // ${prose}`);
+    else if (method === 'restartApp') body.push(`  await t.restartApp(); // ${prose}`);
+    else if (method === 'resetApp') body.push(`  await t.resetApp(); // ${prose}`);
+    else if (method === 'back') body.push(`  await t.back(); // ${prose}`);
+    else body.push(`  await t.${method}('${name}'); // ${prose}`);
   }
 
   const opts: string[] = [];
@@ -396,7 +217,8 @@ export function generateScenarioCode(
 
   const code = `/**
  * Generated from the matching *.nl.md spec by the deterministic generator.
- * Review TODO comments; edit the .nl.md and re-run \`npm run gen:scenarios\` to update.
+ * Element bindings are confirmed (inline {{logicalName}} references or the locked
+ * *.bindings.json) — edit the .nl.md and re-run \`npm run gen:scenarios\` to update.
  */
 import { scenario } from '${importPath}';
 
@@ -405,5 +227,5 @@ ${body.join('\n')}
 }, { ${opts.join(', ')} });
 `;
 
-  return { code, unresolved };
+  return { code, unresolved, bindings, hints };
 }

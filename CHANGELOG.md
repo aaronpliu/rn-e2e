@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `gen:scenarios` now requires a **confirmed** element binding for every step (inline `{{logicalName}}` reference, `## Elements` section, or the locked `<name>.bindings.json`). Unbound steps fail the command (exit 1) with ranked candidate hints instead of writing a guessed association. Fuzzy scoring moved to `src/nl-match.ts` and is used only to rank hints. Added `npm run gen:scenarios -- --bind <file>` to confirm bindings interactively.
+
 ### Fixed
 - NL→element matching no longer produces false positives: aliases are matched on word boundaries (so `login` no longer matches `loginTextinput1`), a confidence threshold turns weak guesses into `// TODO` comments, and common English UI wording maps to the app's real (e.g. Chinese) labels via a bilingual synonym table.
 

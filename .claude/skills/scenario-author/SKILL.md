@@ -117,8 +117,14 @@ the locator aliases (see locator-author) or edit the generated file manually.
 
 ### Pinning a phrase to a logical element
 
-When fuzzy matching is not enough (or the element is on another page), pin it explicitly in
-the `*.nl.md` spec — this always wins over fuzzy matching:
+Element bindings are always **confirmed explicitly** — the generator never guesses.
+Use an inline reference in the step:
+
+```markdown
+1. Tap the {{loginButton}}.
+```
+
+…or a `## Elements` section in the spec:
 
 ```markdown
 ## Elements
@@ -126,6 +132,10 @@ the `*.nl.md` spec — this always wins over fuzzy matching:
 home page greeting: welcomeText
 Chinese subject: chineseCard
 ```
+
+…or run `npm run gen:scenarios -- --bind <file>` to confirm interactively (writes
+`<name>.bindings.json`). If a step has no confirmed binding the command fails with
+ranked candidate hints — fix the binding, then regenerate.
 
 ## Notes
 

@@ -153,7 +153,11 @@ test('nl-scenario: parses spec and generates DSL from natural language', async (
     loginButton: { description: 'Login button', aliases: ['login button', 'login'], strategies: [{ kind: 'text' as const, value: 'Login' }] },
     welcomeText: { description: 'Home page greeting', aliases: ['home page greeting', 'greeting'], strategies: [{ kind: 'text' as const, value: 'Welcome' }] },
   };
-  const { code, unresolved } = generateScenarioCode(spec, locators);
+  // Bindings must be confirmed — supply them via the lock file
+  const { code, unresolved } = generateScenarioCode(spec, locators, '#framework/scenario.ts', {
+    'Tap the Login button.': 'loginButton',
+    'Verify the Home page greeting is visible.': 'welcomeText',
+  });
   assert.equal(unresolved.length, 0);
   assert.match(code, /t\.tap\('loginButton'\)/);
   assert.match(code, /t\.see\('welcomeText'\)/);
@@ -317,35 +321,57 @@ test('gen-scenarios: single-spec target matching (file name, path, fragment)', a
   assert.equal(spec.steps.length, 1);
 });
 
-test('nl matching: word boundaries, bilingual synonyms and score threshold', async () => {
-  const { matchLogicalName, MIN_MATCH_SCORE } = await import('../src/nl-scenario.ts');
+test('nl binding: confirmed sources only (inline ref, Elements, lock file)', async () => {
+  const { parseNlSpec, generateScenarioCode, resolveBinding, inlineRefs } = await import('../src/nl-scenario.ts');
   const locators = {
-    loginTextinput1: { description: 'EditText "请输入账号"', aliases: ['请输入账号', '账号输入框'], strategies: [{ kind: 'text' as const, value: '请输入账号' }] },
-    loginButton1: { description: 'Button "登录"', aliases: ['登录'], strategies: [{ kind: 'text' as const, value: '登录' }] },
-    studentBtn: { description: 'Button "学生"', aliases: ['学生'], strategies: [{ kind: 'text' as const, value: '学生' }] },
-    techId: { description: 'Button "login-pressable-1"', aliases: ['login-pressable-1'], strategies: [{ kind: 'resourceId' as const, value: 'login-pressable-1' }] },
+    loginButton: { description: 'Login button', aliases: ['login', '登录'], strategies: [{ kind: 'text' as const, value: '登录' }] },
+    welcomeText: { description: 'Home greeting', aliases: ['greeting', '欢迎'], strategies: [{ kind: 'text' as const, value: '欢迎' }] },
   };
-  // English phrase → Chinese UI label via synonyms
-  assert.equal(matchLogicalName('Tap the Login button.', locators)?.name, 'loginButton1');
-  assert.equal(matchLogicalName('select the Student role', locators)?.name, 'studentBtn');
-  // "login" must not match "loginTextinput1" / "login-pressable-1" (word boundary)
-  const m = matchLogicalName('Tap the Login button.', locators);
-  assert.ok(m && m.name !== 'techId', 'technical id must not win over the real button');
-  // Chinese alias matches directly
-  assert.equal(matchLogicalName('点击登录', locators)?.name, 'loginButton1');
-  // Unrelated phrase → no match (reported as TODO instead of a guess)
-  assert.equal(matchLogicalName('Open the Chinese subject.', locators), undefined);
-  assert.ok(MIN_MATCH_SCORE > 0);
+
+  // 1) Inline reference wins
+  assert.deepEqual(inlineRefs('Tap the {{loginButton}}'), ['loginButton']);
+  assert.equal(resolveBinding('Tap the {{loginButton}}', {}, {}), 'loginButton');
+
+  // 2) Elements section (declared phrase contained in the step)
+  assert.equal(resolveBinding('Tap the Login button.', {}, { 'Login button': 'loginButton' }), 'loginButton');
+
+  // 3) Lock file entry (exact step text)
+  assert.equal(resolveBinding('Tap the Login button.', { 'Tap the Login button.': 'loginButton' }, {}), 'loginButton');
+
+  // No confirmed source -> unresolved (never guessed, even with obvious aliases)
+  const spec = parseNlSpec('# T\n\n## Steps\n\n1. Tap the Login button.\n2. Tap the Home greeting.\n', 'fb');
+  const { code, unresolved, bindings, hints } = generateScenarioCode(spec, locators, '#framework/scenario.ts', {});
+  assert.equal(unresolved.length, 2);
+  assert.deepEqual(bindings, {});
+  assert.match(code, /TODO: no confirmed element binding/);
+  // hints are suggestions only
+  assert.ok((hints['Tap the Login button.'] ?? []).length > 0);
 });
 
-test('nl spec: explicit Elements mapping overrides fuzzy matching', async () => {
+test('nl spec: inline references are stripped from the generated comment', async () => {
   const { parseNlSpec, generateScenarioCode } = await import('../src/nl-scenario.ts');
-  const md = `# Title\n\nApp: myapp\n\n## Elements\n\nhome greeting: welcomeText\nchinese subject: chineseCard\n\n## Steps\n\n1. Verify the home greeting is visible.\n2. Open the Chinese subject.\n`;
-  const spec = parseNlSpec(md, 'fb');
-  assert.equal(spec.elementMap['home greeting'], 'welcomeText');
-  assert.equal(spec.elementMap['chinese subject'], 'chineseCard');
-  const { code, unresolved } = generateScenarioCode(spec, {});
+  const locators = {
+    loginButton: { description: 'Login button', aliases: ['login'], strategies: [{ kind: 'text' as const, value: 'Login' }] },
+  };
+  const spec = parseNlSpec('# T\n\n## Steps\n\n1. Tap the {{loginButton}}.\n', 'fb');
+  const { code, unresolved } = generateScenarioCode(spec, locators, '#framework/scenario.ts', {});
   assert.equal(unresolved.length, 0);
-  assert.match(code, /t\.see\('welcomeText'\)/);
-  assert.match(code, /t\.tap\('chineseCard'\)/);
+  assert.match(code, /await t\.tap\('loginButton'\); \/\/ Tap the\./);
 });
+
+test('nl-match: fuzzy scoring ranks candidates but never binds', async () => {
+  const { rankCandidates, scoreAlias } = await import('../src/nl-match.ts');
+  const locators = {
+    loginButton: { description: 'Button "登录"', aliases: ['登录'], strategies: [{ kind: 'text' as const, value: '登录' }] },
+    studentBtn: { description: 'Button "学生"', aliases: ['学生'], strategies: [{ kind: 'text' as const, value: '学生' }] },
+  };
+  // word boundary: "login" must not match "loginTextinput1"
+  assert.equal(scoreAlias('Tap the Login button', 'loginTextinput1'), 0);
+  assert.ok(scoreAlias('Tap the Login button', 'login') > 0);
+  // bilingual synonym ranks the Chinese-label locator
+  const ranked = rankCandidates('Tap the Login button', locators);
+  assert.equal(ranked[0].name, 'loginButton');
+  const studentRanked = rankCandidates('select the Student role', locators);
+  assert.equal(studentRanked[0].name, 'studentBtn');
+});
+
