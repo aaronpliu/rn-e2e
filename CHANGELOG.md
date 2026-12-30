@@ -7,23 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-- `gen:scenarios` now requires a **confirmed** element binding for every step (inline `{{logicalName}}` reference, `## Elements` section, or the locked `<name>.bindings.json`). Unbound steps fail the command (exit 1) with ranked candidate hints instead of writing a guessed association. Fuzzy scoring moved to `src/nl-match.ts` and is used only to rank hints. Added `npm run gen:scenarios -- --bind <file>` to confirm bindings interactively.
-
-### Fixed
-- NL→element matching no longer produces false positives: aliases are matched on word boundaries (so `login` no longer matches `loginTextinput1`), a confidence threshold turns weak guesses into `// TODO` comments, and common English UI wording maps to the app's real (e.g. Chinese) labels via a bilingual synonym table.
+## [0.5.0] - 2026-12-30
 
 ### Added
 - `## Elements` section in `*.nl.md` specs to pin a phrase to a logical element explicitly (overrides fuzzy matching); unmatched steps now print how to fix them (generate the page locators / add the mapping / extend aliases).
-
-### Added
 - `npm run gen:scenarios -- <file>` generates a single spec instead of all of them (match by file name, path, or path fragment); ambiguous or unmatched targets list the available specs and exit with code 2.
+- `npm run release:publish` (`scripts/publish-release.mjs`) creates/updates the GitHub Release page from the version's `CHANGELOG.md` section via the GitHub REST API (uses `GH_TOKEN` or git credential helper).
 
 ### Changed
+- README section 4 (QA daily workflow) reorganized: added an end-to-end workflow diagram, full parameter tables for `test` / `discover` / `gen:scenarios`, a "finding a locator from a test script" guide, and a "confirmed element bindings" reference; section 7 is now a quick index.
+- `gen:scenarios` now requires a **confirmed** element binding for every step (inline `{{logicalName}}` reference, `## Elements` section, or the locked `<name>.bindings.json`). Unbound steps fail the command (exit 1) with ranked candidate hints instead of writing a guessed association. Fuzzy scoring moved to `src/nl-match.ts` and is used only to rank hints. Added `npm run gen:scenarios -- --bind <file>` to confirm bindings interactively.
 - `npm run release:publish` now appends a `**Full Changelog**: [vPREV...vX.Y.Z]` comparison link to the end of the release notes.
 
-### Added
-- `npm run release:publish` (`scripts/publish-release.mjs`) creates/updates the GitHub Release page from the version's `CHANGELOG.md` section via the GitHub REST API (uses `GH_TOKEN` or git credential helper).
+### Fixed
+- NL→element matching no longer produces false positives: aliases are matched on word boundaries (so `login` no longer matches `loginTextinput1`), a confidence threshold turns weak guesses into `// TODO` comments, and common English UI wording maps to the app's real (e.g. Chinese) labels via a bilingual synonym table.
 
 ## [0.4.0] - 2026-12-30
 
@@ -89,3 +86,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Example scenario structure and natural-language spec workflow.
 - GitHub Actions workflow for iOS simulator and Android device E2E runs.
 - `release-manager` skill and `scripts/bump-version.mjs` for one-command version bumps.
+
