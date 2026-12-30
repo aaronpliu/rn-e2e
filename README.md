@@ -13,7 +13,7 @@ agent-device / visual OCR). No specific app is hardcoded in the framework.
 2. **Every action carries an assertion**: following Shopify's pattern — action = assertion
    (see `src/scenario.ts`) — flakiness is reduced at the source.
 3. **Locators managed by page**: every element is registered once in a page file under
-   `locators/pages/` (auto-merged by `src/locators/index.ts`); changing strategy happens in one place.
+   `locators/` (auto-merged by `src/locators.ts`); changing strategy happens in one place.
 4. **Pluggable engines**: the `Engine` interface (`src/types.ts`) is the only adaptation point.
 5. **Evidence first**: automatic screenshots on failure; reports in JUnit (CI) and HTML (QA).
 6. **App-agnostic core**: apps, devices, locators, and scenarios are all config/data driven.
@@ -33,8 +33,7 @@ rn-e2e/
 │   └── index.ts              ← config loader (honors E2E_ROOT)
 ├── src/
 │   ├── types.ts              ← core types + Engine interface
-│   ├── locators/             ← page locator loader + types (+ built-in pages/ if any)
-│   ├── locators.ts           ← re-export shim
+│   ├── locators.ts           ← locator types + loader (reads app-project locators/)
 │   ├── scenario.ts           ← scenario DSL (auto-assert per step)
 │   ├── report.ts             ← JUnit + HTML reports
 │   ├── discovery.ts          ← live UI-tree discovery
@@ -55,7 +54,7 @@ An **app test project** (either in this repo or in a separate directory pointed 
 my-app-tests/
 ├── config/apps.json          ← appId / appFile
 ├── config/devices.json       ← devices (optional; falls back to framework defaults)
-├── locators/pages/*.ts       ← one locator file per page
+├── locators/*.ts       ← one locator file per page
 ├── scenarios/<app>/<feature>/*.spec.ts   └── *.nl.md
 └── apps/                     ← compiled APK / IPA (gitignored)
 ```
@@ -122,7 +121,7 @@ Keep the framework and your app test data separate:
 E2E_ROOT=/path/to/my-app-tests npm run test:android -- --app myapp --device android-phone
 ```
 
-`E2E_ROOT` redirects `config/`, `locators/pages/`, `scenarios/`, `apps/` and `artifacts/`
+`E2E_ROOT` redirects `config/`, `locators/`, `scenarios/`, `apps/` and `artifacts/`
 to that directory. In scenarios located outside the framework root, import the DSL via:
 
 ```ts
@@ -133,14 +132,16 @@ import { scenario } from '#framework/scenario.ts';
 
 ## 4. QA daily workflow
 
-### 4.1 Register elements (`locators/pages/<page>.ts`)
+### 4.1 Register elements (`locators/<page>.ts`)
 
-Each page has its own file. Page files are **auto-loaded**; logical names must be unique
-across all pages (duplicates throw at load time).
+Each page has its own file under the app project's `locators/` directory (never inside
+the framework's `src/`). Files are **auto-loaded**; logical names must be unique across
+all files (duplicates throw at load time). The scaffold creates the directory with
+`npm run init`.
 
 ```ts
-// locators/pages/login.ts
-import { defineLocators } from '../types.ts'; // or: #framework/locators/types.ts
+// locators/login.ts
+import { defineLocators } from '#framework/locators.ts';
 
 export default defineLocators({
   loginButton: {
@@ -155,6 +156,9 @@ export default defineLocators({
 });
 ```
 
+> The framework's `src/` stays app-agnostic: it holds the locator *types* and *loader*
+> only. Concrete page locators belong to each app project (`E2E_ROOT/locators/`).
+
 To create a page file without writing TS, use the **locator-author** skill (see 4.4).
 
 #### How a test case resolves a locator
@@ -163,8 +167,8 @@ To create a page file without writing TS, use the **locator-author** skill (see 
 scenario: t.tap('loginButton')
   → src/scenario.ts            engine.tap('loginButton')
   → src/engines/AppiumEngine.ts  find(): strategiesFor(name, platform)
-  → src/locators/index.ts      registry[name]  (merged from all pages/*.ts at startup)
-  → locators/pages/login.ts    actual strategies
+  → src/locators.ts      dynamic loader imports app-project locators/*.ts
+  → locators/login.ts    actual strategies
   → toWdioSelector()           WebdriverIO selector → device
 ```
 
@@ -273,7 +277,7 @@ generated `.spec.ts` with **zero LLM calls**.
 ### 4.4 Authoring page locators in natural language
 
 Use the **locator-author** skill: open the screen on a device, describe the elements in
-plain language, and the agent runs `npm run discover` and generates `locators/pages/<page>.ts`.
+plain language, and the agent runs `npm run discover` and generates `locators/<page>.ts`.
 
 ```bash
 npm run discover -- --platform android --match "login button"
@@ -324,7 +328,7 @@ npm run test:android -- --app myapp --retry 2 --trace             # retries + st
 | `snapshotMaxChildren: 300` | XCUITest 13.x knob for wide trees | `AppiumEngine.ts` |
 | `pageSourceExcludedAttributes` | Excludes `visible,accessible,customActions` | `AppiumEngine.ts` |
 | `accessibilityDeadline: 2000` | WDA 16.8+: fail fast on stalled AX snapshot | `AppiumEngine.ts` |
-| **Native locating first** | `accessibility id` / `-ios predicate string` / `-ios class chain` (13.7+ axes); never XPath (~10x slower) | `locators/types.ts` + `AppiumEngine.ts` |
+| **Native locating first** | `accessibility id` / `-ios predicate string` / `-ios class chain` (13.7+ axes); never XPath (~10x slower) | `src/locators.ts` + `AppiumEngine.ts` |
 | Configurable polling | `E2E_FIND_ATTEMPTS`, `E2E_FIND_INTERVAL_MS` | `AppiumEngine.ts` |
 
 ### Fallback

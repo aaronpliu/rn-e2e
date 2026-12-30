@@ -17,8 +17,8 @@ an external app test project.
 2. **Scenarios stay in business language.** No Appium API, selectors, or XPath in
    `scenarios/**/*.spec.ts`. Scenarios live in feature folders `scenarios/<app>/<feature>/`;
    the CLI derives the feature from the folder path. Use `--feature` and `--tag` to filter.
-3. **Locators are centralized** in `locators/pages/*.ts` (one file per page, auto-merged by
-   `src/locators/index.ts`) with multi-strategy fallback
+3. **Locators are centralized** in `locators/*.ts` (one file per page, auto-merged by
+   `src/locators.ts`) with multi-strategy fallback
    (testID → iOS predicate / class chain → text). Logical names are globally unique.
 4. **Engines implement `Engine`** (`src/types.ts`). Register a new engine in
    `src/engines/Engine.ts`; scenario files never change.
@@ -50,7 +50,7 @@ an external app test project.
 
 Use the **locator-author** skill at `.claude/skills/locator-author/SKILL.md`. QA
 describes a screen in plain language; the agent opens the screen on a connected device,
-runs `npm run discover`, and generates `locators/pages/<page>.ts` automatically.
+runs `npm run discover`, and generates `locators/<page>.ts` automatically.
 Page files are auto-loaded — no manual index edit. Verify with `npm run locators` and
 `npm run typecheck`.
 
@@ -59,7 +59,7 @@ Page files are auto-loaded — no manual index edit. Verify with `npm run locato
 Use the **scenario-author** skill at `.claude/skills/scenario-author/SKILL.md`
 (mirror: `scenario-author.skill.md` in project root). QA describes a flow in plain
 language (any language); the agent maps words to logical names via `description` +
-`aliases` in `locators/pages/*.ts` and writes a `scenarios/<app>/<feature>/*.spec.ts`
+`aliases` in `locators/*.ts` and writes a `scenarios/<app>/<feature>/*.spec.ts`
 using only DSL verbs. If a step has no matching logical element, the agent runs
 `npm run discover -- --platform <ios|android> --match "<step>"` to auto-discover the
 element's real properties and generates the registry entry. NL specs live in feature

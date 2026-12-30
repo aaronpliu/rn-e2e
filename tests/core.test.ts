@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
-import { toWdioSelector, defineLocators } from '../src/locators/types.ts';
+import { toWdioSelector, defineLocators } from '../src/locators.ts';
 import { loadApps, loadDevices } from '../config/index.ts';
 import { writeJUnit, writeHtml, writeJson } from '../src/report.ts';
 import { parseUiTree, matchElements } from '../src/discovery.ts';

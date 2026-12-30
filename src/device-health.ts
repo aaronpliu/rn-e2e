@@ -34,7 +34,10 @@ export function iosDeviceUdids(): Set<string> {
   const udids = new Set<string>();
   if (process.platform !== 'darwin') return udids;
   try {
-    const out = execFileSync('xcrun', ['xctrace', 'list', 'devices'], { encoding: 'utf-8' });
+    const out = execFileSync('xcrun', ['xctrace', 'list', 'devices'], {
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
     for (const line of out.split('\n')) {
       const m = line.match(/([0-9A-Fa-f]{8}[-]?[0-9A-Fa-f]{4}[-]?[0-9A-Fa-f]{4}[-]?[0-9A-Fa-f]{4}[-]?[0-9A-Fa-f]{12})/);
       if (m) udids.add(m[1].replace(/-/g, '').toLowerCase());

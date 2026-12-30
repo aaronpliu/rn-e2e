@@ -5,8 +5,8 @@
  * Usage:
  *   npm run init -- --dir /path/to/my-app-tests --app myapp --package com.example.myapp
  *
- * Creates config/, locators/pages/, scenarios/<app>/, apps/ and the required
- * locator types file so the project is self-contained and immediately usable.
+ * Creates config/, locators/, scenarios/<app>/, apps/ and a sample locator file.
+ * Locator types come from the framework's src/locators.ts — no duplication.
  */
 import { mkdirSync, existsSync, writeFileSync, copyFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -28,7 +28,7 @@ if (existsSync(dir) && argv.length === 0) {
   process.exit(1);
 }
 
-for (const sub of ['config', 'locators/pages', `scenarios/${appKey}`, 'apps']) {
+for (const sub of ['config', 'locators', `scenarios/${appKey}`, 'apps']) {
   mkdirSync(resolve(dir, sub), { recursive: true });
 }
 
@@ -54,8 +54,9 @@ writeIfMissing('config/api.json', JSON.stringify({
   _comment: 'API endpoint registry; copy config/api.example.json from the framework as a template.',
   endpoints: {},
 }, null, 2) + '\n');
-copyFileSync(resolve(frameworkRoot, 'src/locators/types.ts'), resolve(dir, 'locators/types.ts'));
-writeIfMissing('locators/pages/login.ts', `import { defineLocators } from '../types.ts';
+// Absolute path to the framework locator module (defineLocators) — no type duplication
+const locatorImportPath = resolve(frameworkRoot, 'src', 'locators.ts');
+writeIfMissing('locators/login.ts', `import { defineLocators } from '${locatorImportPath}';
 
 export default defineLocators({
   loginButton: {

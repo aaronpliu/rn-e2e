@@ -168,8 +168,8 @@ async function main(): Promise<void> {
   }
 
   if (command === 'locators') {
-    ensureConfig();
-    const { registry, locatorPage } = await import('./locators/index.ts');
+    const { loadLocators } = await import('./locators.ts');
+    const { registry, locatorPage } = await loadLocators();
     const byPage = new Map<string, string[]>();
     for (const [name, loc] of Object.entries(registry)) {
       const page = locatorPage[name] ?? 'unknown';
@@ -181,7 +181,7 @@ async function main(): Promise<void> {
       console.log(`\n  ${page}/`);
       for (const n of names) console.log(`    - ${n}`);
     }
-    console.log('\nAdd a page: create src/locators/pages/<page>.ts (auto-loaded; no index edit).');
+    console.log('\nAdd a page: create <app-project>/locators/<page>.ts (auto-loaded; no index edit).');
     return;
   }
 
@@ -209,6 +209,8 @@ async function main(): Promise<void> {
   }
 
   ensureConfig();
+  const { loadLocators } = await import('./locators.ts');
+  await loadLocators();
   const appKey = arg('app')!;
   const engineName = arg('engine', 'appium')!;
   const featureFilter = arg('feature');

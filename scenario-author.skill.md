@@ -25,7 +25,7 @@ The AI authors the test once; CI runs only plain TypeScript with **no LLM in the
    - API: `t.api.call/get/post/put/delete` (named endpoints from `config/api.json`, never hardcoded URLs/secrets)
    - Discouraged escape hatch: `UNSAFE_pause` (avoid; prefer `waitUntil` / `see`)
    No Appium API, no selectors, no XPath in the generated file.
-2. **Use only logical names registered in `locators/pages/*.ts`.** Map the QA's words to
+2. **Use only logical names registered in `locators/*.ts`.** Map the QA's words to
    a logical name via that entry's `description` and `aliases`.
 3. **If a step has no matching logical element, DISCOVER IT from the live app** (see
    "Element auto-discovery" below). Never invent a selector from imagination.
@@ -37,7 +37,7 @@ The AI authors the test once; CI runs only plain TypeScript with **no LLM in the
 
 ## Element auto-discovery (no human property lookup)
 
-When a step has no matching logical element in `locators/pages/*.ts`, ask the QA to
+When a step has no matching logical element in `locators/*.ts`, ask the QA to
 navigate the app (via a connected real device / emulator) to the screen containing
 that element, then run:
 
@@ -58,7 +58,7 @@ Then:
 1. Pick the candidate that best fits the step (prefer `clickable` elements with a
    stable `resource-id` / `accessibility-id`; if several elements share a resource-id,
    prefer `content-desc` to disambiguate).
-2. Add a new entry to the **correct page file** under `locators/pages/<page>.ts`
+2. Add a new entry to the **correct page file** under `locators/<page>.ts`
    (e.g. `login.ts`, `home.ts`, `course.ts`). For a brand-new page, use the
    **locator-author** skill — it creates the page file from live discovery; no manual
    index edit is needed (page files are auto-loaded). The entry needs:
@@ -73,7 +73,7 @@ for the screen state — do not guess element properties.
 
 ## Procedure
 
-1. Read `AGENTS.md`, `locators/pages/*.ts`, and 1–2 existing `scenarios/*.spec.ts` for style.
+1. Read `AGENTS.md`, `locators/*.ts`, and 1–2 existing `scenarios/*.spec.ts` for style.
 2. Break the user's request into ordered steps.
 3. For each step, find the logical element whose `description` or `aliases` best matches
    the user's words (case-insensitive; match any language).
@@ -114,7 +114,7 @@ is the source of truth; the `.spec.ts` is a build artifact that CI runs with zer
 
 ## Notes
 
-- The `aliases` field in `locators/pages/*.ts` is the NL→logical-name vocabulary. When the
+- The `aliases` field in `locators/*.ts` is the NL→logical-name vocabulary. When the
   team uses a new phrase for an element, add it there — not in the scenario.
 - For live app exploration to discover new elements, use agent-device MCP; that is an
   authoring-time aid only, never part of CI execution.
