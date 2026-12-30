@@ -11,9 +11,10 @@ an external app test project.
 
 ## Core conventions (do not violate)
 
-1. **No app is hardcoded in source, config, CI, or docs.** Apps live in `config/apps.json`
-   (or `E2E_ROOT/config/apps.json`), devices in `config/devices.json`. Adding an app/device
-   = editing JSON only. Use placeholders like `myapp` in examples.
+1. **No app data in this repo.** The framework repo holds only framework code and JSON
+   templates (`config/*.example.json`). App config (`config/apps.json`, `devices.json`,
+   `api.json`), locators, scenarios, and apps live in an **app test project** created by
+   `npm run init` and pointed to by `E2E_ROOT` (required for run/list/locators/discover).
 2. **Scenarios stay in business language.** No Appium API, selectors, or XPath in
    `scenarios/**/*.spec.ts`. Scenarios live in feature folders `scenarios/<app>/<feature>/`;
    the CLI derives the feature from the folder path. Use `--feature` and `--tag` to filter.
@@ -41,8 +42,9 @@ an external app test project.
 - Start Appium: `npm run appium:start`
 - Standalone API call: `npm run api -- --endpoint <group.path> [--body JSON] [--param k=v]`
 - External app project: `E2E_ROOT=/path/to/project npm run test:android -- --app <app-key>`
-- Add an app: edit `config/apps.json`
-- Add a device: edit `config/devices.json`
+- Create app project: `npm run init -- --dir ../my-app-tests --app myapp --package com.example.myapp`
+- Add an app: edit `$E2E_ROOT/config/apps.json`
+- Add a device: edit `$E2E_ROOT/config/devices.json`
 - Add an engine: create `src/engines/xxx.ts`, register in `src/engines/Engine.ts`
 - Bump version / release: use the `release-manager` skill or `npm run release:patch|minor|major`
 

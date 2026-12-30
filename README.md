@@ -24,37 +24,37 @@ agent-device / visual OCR). No specific app is hardcoded in the framework.
 ## 2. Project structure
 
 ```
-rn-e2e/
-├── README.md / AGENTS.md / CONTRIBUTING.md / CHANGELOG.md / LICENSE
+rn-e2e/                    ← framework only (no app data)
+├── README.md / AGENTS.md / CONTRIBUTING.md / CHANGELOG.md / LICENSE / SECURITY.md
 ├── package.json / tsconfig.json
-├── config/
-│   ├── apps.json             ← register your apps (appId / appFile per platform)
-│   ├── devices.json          ← register your devices (real / simulator / cloud)
-│   └── index.ts              ← config loader (honors E2E_ROOT)
-├── src/
-│   ├── types.ts              ← core types + Engine interface
-│   ├── locators.ts           ← locator types + loader (reads app-project locators/)
-│   ├── scenario.ts           ← scenario DSL (auto-assert per step)
-│   ├── report.ts             ← JUnit + HTML reports
-│   ├── discovery.ts          ← live UI-tree discovery
-│   ├── cli.ts                ← CLI entry point
-│   └── engines/
-│       ├── Engine.ts         ← engine registry
-│       ├── AppiumEngine.ts   ← default engine (Appium 4)
-│       └── VisionEngine.ts   ← visual fallback stub
-├── scripts/                  ← version bump + NL spec sync helpers
-├── .claude/skills/           ← release-manager / locator-author / scenario-author
-└── .github/                  ← CI workflow + issue/PR templates
+├── config/                  ← JSON templates only (apps/devices/api *.example.json)
+├── src/                     ← framework core
+│   ├── types.ts             ← core types + Engine interface
+│   ├── config.ts            ← config loader (honors E2E_ROOT)
+│   ├── locators.ts          ← locator types + defineLocators + loader (reads app-project locators/)
+│   ├── scenario.ts          ← scenario DSL (auto-assert per step)
+│   ├── api.ts               ← unified API helper
+│   ├── discovery.ts         ← live UI-tree discovery
+│   ├── device-health.ts     ← ADB / iOS preflight checks
+│   ├── hooks.ts             ← global beforeAll/afterAll hooks
+│   ├── report.ts            ← JUnit + JSON + HTML reports
+│   ├── cli.ts               ← CLI entry point
+│   └── engines/             ← Engine registry + AppiumEngine + VisionEngine
+├── scripts/                 ← init / appium-start / gen-scenarios / bump-version
+├── tests/                   ← framework unit tests
+├── .claude/skills/          ← release-manager / locator-author / scenario-author
+└── .github/                 ← CI workflow + issue/PR templates
 ```
 
-An **app test project** (either in this repo or in a separate directory pointed to by
-`E2E_ROOT`) supplies:
+An **app test project** lives outside the framework, created by `npm run init` and
+pointed to with `E2E_ROOT`:
 
 ```
 my-app-tests/
 ├── config/apps.json          ← appId / appFile
-├── config/devices.json       ← devices (optional; falls back to framework defaults)
-├── locators/*.ts       ← one locator file per page
+├── config/devices.json       ← devices (pin with serial/udid)
+├── config/api.json           ← optional API endpoints
+├── locators/*.ts             ← one locator file per page (auto-loaded)
 ├── scenarios/<app>/<feature>/*.spec.ts   └── *.nl.md
 └── apps/                     ← compiled APK / IPA (gitignored)
 ```
@@ -68,15 +68,13 @@ npm install
 npm run doctor        # check environment
 ```
 
-0. (Optional) Scaffold an external app project: `npm run init -- --dir ../my-app-tests --app myapp --package com.example.myapp`
-1. Register your app in `config/apps.json`. Start from the documented template
-   [config/apps.example.json](config/apps.example.json) (and
-   [config/devices.example.json](config/devices.example.json) for devices):
+1. Create an app test project (this is where all app data lives):
    ```bash
-   cp config/apps.example.json config/apps.json
-   cp config/devices.example.json config/devices.json
+   npm run init -- --dir ../my-app-tests --app myapp --package com.example.myapp
    ```
-   Then edit `config/apps.json` — every app is keyed by an app key you pass to `--app`:
+   The framework repo itself has no app config/scenarios/locators. The scaffold writes
+   `config/apps.json`, `devices.json`, `api.json`. Every app is keyed by an app key
+   passed to `--app`:
    ```json
    {
      "apps": {
@@ -108,9 +106,9 @@ npm run doctor        # check environment
 
    Keys starting with `_` are ignored, so you can keep comments/guides inside the JSON.
    Add multiple entries under `"apps"` to test multiple apps with one framework.
-2. Put your APK in `apps/`, connect a real device (`adb devices`).
-3. Start Appium 4: `npx appium --base-path /` (install driver once: `npx appium driver install uiautomator2`; for iOS: `npx appium driver install xcuitest`).
-4. Run: `npm run test:android -- --app myapp --device android-phone`
+2. Put your APK in `../my-app-tests/apps/`, connect a real device (`adb devices`).
+3. Start Appium 4: `npm run appium:start` (or `npx appium --base-path /`).
+4. Run: `E2E_ROOT=../my-app-tests npm run test:android -- --app myapp --device android-phone`
 5. Open `artifacts/<app>/<device>/report.html`.
 
 ### Running an external app project
@@ -384,10 +382,10 @@ artifact folder: `artifacts/<app>/<runId>/<device>/`. `--reset` sets `appium:noR
 for a clean install per session (recommended for CI / phone farms). Reports (JUnit, HTML,
 JSON) are unified across all devices. Unit tests (`npm run test:unit`) verify framework internals without a device.
 
-> **Note:** the framework repo ships with empty `config/apps.json` (app-agnostic). Either
-> register your app in `config/apps.json`, or keep your app config/locators/scenarios in a
-> separate directory and set `E2E_ROOT=/path/to/my-app-tests` on every command. Each
-> `--device` must map to a **distinct** physical serial/UDID — duplicate pins are rejected.
+> **Note:** the framework repo holds no app data. All app config, locators, scenarios, and
+> APKs live in an app test project created by `npm run init`; pass `E2E_ROOT=<dir>` on every
+> command. Each `--device` must map to a **distinct** physical serial/UDID — duplicate pins
+> are rejected.
 
 Two distribution modes:
 - **Default (sharding)**: each scenario runs **once**, split round-robin across devices — fastest for large regression suites.

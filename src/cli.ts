@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { runAfterAll, runBeforeAll } from './hooks.ts';
 import { relative, resolve, sep } from 'node:path';
-import { loadApps, loadDevices, projectRoot } from '../config/index.ts';
+import { hasProject, loadApps, loadDevices, projectRoot, requireProject } from './config.ts';
 import { applyFeatureToLastRegistered, getScenarios, runScenario } from './scenario.ts';
 import { createEngine, engines } from './engines/Engine.ts';
 import { writeHtml, writeJson, writeJUnit } from './report.ts';
@@ -34,21 +34,24 @@ function collectSpecFiles(dir: string): string[] {
   return out.sort();
 }
 
-// Auto-load every .spec.ts recursively; derive the feature from the folder path.
+// Auto-load every .spec.ts recursively from the app project's scenarios/ folder.
+// When no project is configured (e.g. running `doctor` before `init`), skip loading.
 const scenarioDir = resolve(projectRoot(), 'scenarios');
-const specFiles = collectSpecFiles(scenarioDir);
-for (const file of specFiles) {
-  const rel = relative(scenarioDir, file);
-  const parts = rel.split(sep);
-  parts.pop(); // drop the filename
-  const feature = parts.join('/') || 'general';
-  const before = getScenarios().length;
-  await import(file);
-  applyFeatureToLastRegistered(before, feature);
+if (existsSync(scenarioDir)) {
+  const specFiles = collectSpecFiles(scenarioDir);
+  for (const file of specFiles) {
+    const rel = relative(scenarioDir, file);
+    const parts = rel.split(sep);
+    parts.pop(); // drop the filename
+    const feature = parts.join('/') || 'general';
+    const before = getScenarios().length;
+    await import(file);
+    applyFeatureToLastRegistered(before, feature);
+  }
+  // Optional global hooks file: scenarios/hooks.ts
+  const hooksFile = resolve(scenarioDir, 'hooks.ts');
+  if (existsSync(hooksFile)) await import(hooksFile);
 }
-// Optional global hooks file: scenarios/hooks.ts
-const hooksFile = resolve(scenarioDir, 'hooks.ts');
-if (existsSync(hooksFile)) await import(hooksFile);
 
 function arg(name: string, fallback?: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -70,16 +73,18 @@ async function main(): Promise<void> {
     console.log('  Node:', process.version, '(>= 20.19 required for Appium 4)');
     console.log('  Appium:', process.env.APPIUM_HOST ?? '127.0.0.1',
       ':' + (process.env.APPIUM_PORT ?? 4723));
-    console.log('  Project root:', projectRoot());
+    console.log('  Project root:', projectRoot(), hasProject() ? '' : '(no project — run: npm run init -- --dir ./my-app-tests --app myapp)');
     console.log('  Registered engines:', Object.keys(engines).join(', '));
-    try {
-      const { ApiClient } = await import('./api.ts');
-      const eps = new ApiClient().listEndpoints();
-      console.log('  API endpoints:', eps.length ? eps.join(', ') : '(none; copy config/api.example.json)');
-    } catch (e) {
-      console.log('  API config:', e instanceof Error ? e.message : String(e));
+    if (hasProject()) {
+      try {
+        const { ApiClient } = await import('./api.ts');
+        const eps = new ApiClient().listEndpoints();
+        console.log('  API endpoints:', eps.length ? eps.join(', ') : '(none; copy config/api.example.json)');
+      } catch (e) {
+        console.log('  API config:', e instanceof Error ? e.message : String(e));
+      }
     }
-    try {
+    if (hasProject()) try {
       apps = loadApps();
       devices = loadDevices();
       console.log('  Registered apps:', Object.keys(apps).join(', '));
@@ -100,6 +105,7 @@ async function main(): Promise<void> {
   }
 
   if (command === 'discover') {
+    requireProject();
     ensureConfig();
     // Discover live UI elements and their properties from a real device.
     //   npm run discover -- --platform android [--device android-phone] [--match "login button"]
@@ -168,6 +174,7 @@ async function main(): Promise<void> {
   }
 
   if (command === 'locators') {
+    requireProject();
     const { loadLocators } = await import('./locators.ts');
     const { registry, locatorPage } = await loadLocators();
     const byPage = new Map<string, string[]>();
@@ -186,6 +193,7 @@ async function main(): Promise<void> {
   }
 
   if (command === 'list') {
+    requireProject();
     ensureConfig();
     const all = getScenarios();
     const byFeature = new Map<string, string[]>();
@@ -208,6 +216,7 @@ async function main(): Promise<void> {
     return;
   }
 
+  requireProject();
   ensureConfig();
   const { loadLocators } = await import('./locators.ts');
   await loadLocators();
@@ -454,4 +463,9 @@ async function main(): Promise<void> {
   if (failed > 0) process.exitCode = 1;
 }
 
-await main();
+try {
+  await main();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+}

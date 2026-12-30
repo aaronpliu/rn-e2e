@@ -12,7 +12,7 @@
 import { remote } from 'webdriverio';
 // WebdriverIO 9's Browser / Element types are a global namespace; no import needed.
 import type { DeviceAppPair, Engine } from '../types.ts';
-import { resolveAppFile } from '../../config/index.ts';
+import { resolveAppFile } from '../config.ts';
 import { strategiesFor, toWdioSelector, type Strategy } from '../locators.ts';
 
 export class AppiumEngine implements Engine {

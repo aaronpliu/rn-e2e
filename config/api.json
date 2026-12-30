@@ -1,4 +1,0 @@
-{
-  "_comment": "API endpoint registry. Copy config/api.example.json and fill in your endpoints, or leave empty if you don't need API calls. Secrets must use ${ENV_VAR} placeholders.",
-  "endpoints": {}
-}

@@ -1,14 +1,27 @@
 #!/usr/bin/env node
 /**
- * init-project.mjs — scaffold an external app test project for E2E_ROOT.
+ * init-project.mjs — scaffold a standalone app test project for E2E_ROOT.
  *
  * Usage:
- *   npm run init -- --dir /path/to/my-app-tests --app myapp --package com.example.myapp
+ *   npm run init -- --dir ../my-app-tests --app myapp --package com.example.myapp
  *
- * Creates config/, locators/, scenarios/<app>/, apps/ and a sample locator file.
- * Locator types come from the framework's src/locators.ts — no duplication.
+ * The framework repo contains no app data. `init` creates a complete app project:
+ *
+ *   my-app-tests/
+ *   ├── .gitignore            (apps binaries + artifacts + node_modules)
+ *   ├── README.md             (how to run tests against this project)
+ *   ├── config/
+ *   │   ├── apps.json         (appId / appFile)
+ *   │   ├── devices.json      (devices; edit serial/udid)
+ *   │   └── api.json          (empty endpoint registry)
+ *   ├── locators/             (one file per page; auto-loaded)
+ *   ├── scenarios/<app>/      (business-language scenarios)
+ *   └── apps/                 (drop the compiled APK/IPA here)
+ *
+ * Locator types and the scenario DSL are imported from the framework's src/ —
+ * nothing is duplicated.
  */
-import { mkdirSync, existsSync, writeFileSync, copyFileSync } from 'node:fs';
+import { mkdirSync, existsSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,8 +36,8 @@ const appKey = arg('app', 'myapp');
 const androidPkg = arg('package', 'com.example.myapp');
 const iosBundle = arg('ios-bundle', androidPkg);
 
-if (existsSync(dir) && argv.length === 0) {
-  console.error(`Directory already exists: ${dir}`);
+if (existsSync(resolve(dir, 'config', 'apps.json'))) {
+  console.error(`An app project already exists at ${dir} (config/apps.json found).`);
   process.exit(1);
 }
 
@@ -35,8 +48,16 @@ for (const sub of ['config', 'locators', `scenarios/${appKey}`, 'apps']) {
 const writeIfMissing = (rel, content) => {
   const p = resolve(dir, rel);
   if (!existsSync(p)) writeFileSync(p, content);
-  else console.log(`  (kept existing) ${rel}`);
 };
+
+writeIfMissing('.gitignore', `node_modules/
+artifacts/
+apps/*.apk
+apps/*.app
+apps/*.ipa
+*.log
+.DS_Store
+`);
 
 writeIfMissing('config/apps.json', JSON.stringify({
   _comment: 'Register your apps here; each key is passed to --app.',
@@ -49,14 +70,25 @@ writeIfMissing('config/apps.json', JSON.stringify({
   },
 }, null, 2) + '\n');
 
-copyFileSync(resolve(frameworkRoot, 'config/devices.example.json'), resolve(dir, 'config/devices.json'));
+// Seed devices.json from the framework's template
+const devicesTemplate = resolve(frameworkRoot, 'config', 'devices.example.json');
+if (existsSync(devicesTemplate)) {
+  writeFileSync(resolve(dir, 'config', 'devices.json'), readFileSync(devicesTemplate));
+}
 writeIfMissing('config/api.json', JSON.stringify({
-  _comment: 'API endpoint registry; copy config/api.example.json from the framework as a template.',
+  _comment: 'API endpoint registry. See the framework config/api.example.json for the schema.',
   endpoints: {},
 }, null, 2) + '\n');
-// Absolute path to the framework locator module (defineLocators) — no type duplication
-const locatorImportPath = resolve(frameworkRoot, 'src', 'locators.ts');
-writeIfMissing('locators/login.ts', `import { defineLocators } from '${locatorImportPath}';
+
+// Import framework types via absolute paths (no duplication, works for any dir)
+const locatorImport = resolve(frameworkRoot, 'src', 'locators.ts');
+const scenarioImport = resolve(frameworkRoot, 'src', 'scenario.ts');
+
+writeIfMissing('locators/login.ts', `/**
+ * Login page locators. Add one file per page; all files in locators/ are auto-loaded.
+ * Logical names must be unique across the whole project.
+ */
+import { defineLocators } from '${locatorImport}';
 
 export default defineLocators({
   loginButton: {
@@ -69,14 +101,39 @@ export default defineLocators({
   },
 });
 `);
-// Absolute path to the framework DSL avoids symlink issues (e.g. /tmp → /private/tmp)
-const importPath = resolve(frameworkRoot, 'src', 'scenario.ts');
-writeIfMissing(`scenarios/${appKey}/smoke.spec.ts`, `import { scenario } from '${importPath}';
+
+writeIfMissing(`scenarios/${appKey}/smoke.spec.ts`, `import { scenario } from '${scenarioImport}';
 
 scenario('Smoke: login button visible', async (t) => {
   await t.see('loginButton');
 }, { app: '${appKey}', tags: ['smoke'] });
 `);
 
+writeIfMissing('apps/.gitkeep', '');
+writeIfMissing('README.md', `# ${appKey} — mobile E2E tests
+
+This is an app test project for the rn-e2e framework.
+
+## Run
+
+\`\`\`bash
+E2E_ROOT=${dir} npm run test:android -- --app ${appKey} --device <device-name>
+# preview matching scenarios:
+E2E_ROOT=${dir} npm run test:android -- --app ${appKey} --dry-run
+\`\`\`
+
+## Layout
+
+- \`config/apps.json\` — appId / appFile per platform
+- \`config/devices.json\` — devices (set \`serial\` for Android / \`udid\` for iOS)
+- \`config/api.json\` — optional API endpoints (secrets via \`\${ENV_VAR}\`)
+- \`locators/\` — one locator file per page (auto-loaded, names globally unique)
+- \`scenarios/<app>/<feature>/\` — business-language scenarios (\`*.spec.ts\`)
+- \`apps/\` — compiled APK/IPA (gitignored)
+`);
+
 console.log(`Scaffolded app test project at ${dir}`);
-console.log(`Run with: E2E_ROOT=${dir} npm run test:android -- --app ${appKey} --device android-phone`);
+console.log('Next steps:');
+console.log(`  1. Put your APK in ${resolve(dir, 'apps')}`);
+console.log(`  2. Edit ${resolve(dir, 'config/devices.json')} (pin each device with serial/udid)`);
+console.log(`  3. Run: E2E_ROOT=${dir} npm run test:android -- --app ${appKey} --device <device-name>`);

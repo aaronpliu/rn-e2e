@@ -4,9 +4,6 @@ dist/
 artifacts/
 .appium-home/
 .local/
-apps/*.apk
-apps/*.app
-apps/*.ipa
 *.log
 .DS_Store
 .avd-tmp/

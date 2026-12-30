@@ -24,6 +24,11 @@ function collectNlSpecs(dir) {
   return out.sort();
 }
 
+if (!existsSync(scenarioDir)) {
+  console.log('No app test project scenarios/ directory found (E2E_ROOT not set or not initialized). Skipping NL sync check.');
+  process.exit(0);
+}
+
 const nlSpecs = collectNlSpecs(scenarioDir);
 
 if (nlSpecs.length === 0) {

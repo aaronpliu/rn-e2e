@@ -12,7 +12,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { ApiConfig, ApiEndpointConfig, ApiPathConfig } from './types.ts';
-import { projectRoot } from '../config/index.ts';
+import { projectRoot } from './config.ts';
 
 export interface ApiResponse<T = unknown> {
   status: number;

@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
 import { toWdioSelector, defineLocators } from '../src/locators.ts';
-import { loadApps, loadDevices } from '../config/index.ts';
+import { loadApps, loadDevices } from '../src/config.ts';
 import { writeJUnit, writeHtml, writeJson } from '../src/report.ts';
 import { parseUiTree, matchElements } from '../src/discovery.ts';
 import { resolveSecret } from '../src/api.ts';

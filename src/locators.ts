@@ -14,7 +14,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import type { Platform } from './types.ts';
-import { projectRoot } from '../config/index.ts';
+import { projectRoot } from './config.ts';
 
 /** Locator strategy for one logical element; tried in order until one succeeds. */
 export type Strategy =

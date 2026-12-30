@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Framework repo now contains zero app data: `config/apps.json`, `config/devices.json`, `config/api.json`, `scenarios/`, `apps/`, and `artifacts/` moved out (created by `npm run init`). The config loader moved to `src/config.ts`. `E2E_ROOT` is required for run/list/locators/discover with a clear hint to run `npm run init`. `init` scaffolds a complete standalone app project (config, locators, scenarios, apps, .gitignore, README).
+
+### Changed
 - Merged `src/locators/*` into a single `src/locators.ts` (types + `defineLocators` + `toWdioSelector` + dynamic loader). Concrete page locators now live **only** in the app project (`E2E_ROOT/locators/*.ts`); the framework `src/` holds no app/page logic.
 
 ## [0.2.1] - 2026-12-28

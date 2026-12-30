@@ -9,11 +9,26 @@
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { AppConfig, DeviceConfig } from '../src/types.ts';
+import type { AppConfig, DeviceConfig } from './types.ts';
 
 /** Root of the active test project (config/, locators/, scenarios/, apps/, artifacts/) */
 export function projectRoot(): string {
   return resolve(process.env.E2E_ROOT ?? process.cwd());
+}
+
+/** True when an app test project root is configured and has a registrable app (config/apps.json). */
+export function hasProject(): boolean {
+  return existsSync(resolve(projectRoot(), 'config', 'apps.json'));
+}
+
+/** Throw a clear, actionable error when no app test project is configured. */
+export function requireProject(): void {
+  if (hasProject()) return;
+  throw new Error(
+    `No app test project found${process.env.E2E_ROOT ? ` at E2E_ROOT=${process.env.E2E_ROOT}` : ' (E2E_ROOT is not set)'}.\n` +
+      'Create one with: npm run init -- --dir ./my-app-tests --app myapp --package com.example.myapp\n' +
+      'Then run with: E2E_ROOT=./my-app-tests npm run test:android -- --app myapp',
+  );
 }
 
 function loadJson<T>(file: string): T {
