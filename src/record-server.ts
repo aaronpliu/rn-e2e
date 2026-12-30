@@ -1,0 +1,354 @@
+/**
+ * Local recorder UI: a tiny web page that shows the device screen and lets a QA
+ * tap elements. Every action is forwarded to the device **through Appium**, which
+ * is what makes the recording a structured action trace (the Appium recorder
+ * plugin records the commands) instead of raw, unobservable touches.
+ *
+ * The server binds to 127.0.0.1 only and is meant as an authoring convenience.
+ */
+import { createServer, type Server } from 'node:http';
+import type { Browser } from 'webdriverio';
+
+export interface RecordElement {
+  /** Stable id used by the UI to reference the element */
+  id: string;
+  /** Label shown in the UI */
+  label: string;
+  /** The locator strategy + selector used to find it again */
+  strategy: string;
+  selector: string;
+  /** Bounds in screenshot pixels (x, y, w, h) */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Whether the element accepts text */
+  editable: boolean;
+}
+
+export interface RecordServerOptions {
+  client: Browser;
+  /** Called when the user presses "Stop & generate" */
+  onStop: () => void;
+  /** Called when the user closes the page */
+  onClose?: () => void;
+}
+
+/** Read an XML attribute (single or double quoted). */
+function attrOf(tag: string, name: string): string {
+  const v =
+    tag.match(new RegExp(`${name}="([^"]*)"`))?.[1] ??
+    tag.match(new RegExp(`${name}='([^']*)'`))?.[1] ??
+    '';
+  return v
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+/** Parse the Android/iOS page source into tappable elements with bounds. */
+export function parseTappableElements(xml: string, platform: 'android' | 'ios'): RecordElement[] {
+  const out: RecordElement[] = [];
+  // Resource-ids used by more than one widget cannot identify a single element
+  const idCounts = new Map<string, number>();
+  for (const tag of xml.match(/<(?:node|[A-Za-z][\w.]*)\b[^>]*\/?\s*>/g) ?? []) {
+    const rid = attrOf(tag, 'resource-id');
+    if (rid) idCounts.set(rid, (idCounts.get(rid) ?? 0) + 1);
+  }
+  const ambiguousIds = new Set([...idCounts.entries()].filter(([, n]) => n > 1).map(([id]) => id));
+  // Appium's UiAutomator2 page source uses the widget class as the tag
+  // (<android.widget.Button …>); other sources use <node …>.
+  const nodeRe = /<(?:node|[A-Za-z][\w.]*)\b[^>]*\/?\s*>/g;
+  let m: RegExpExecArray | null;
+  let index = 0;
+
+  // Attributes may be quoted with ' or " (Appium's page source uses single quotes)
+  const attr = (tag: string, name: string): string => attrOf(tag, name);
+
+  while ((m = nodeRe.exec(xml)) !== null) {
+    const tag = m[0];
+    const text = attr(tag, 'text');
+    const contentDesc = attr(tag, 'content-desc');
+    const resourceId = attr(tag, 'resource-id');
+    const name = attr(tag, 'name');
+    const className = attr(tag, 'class');
+    const clickable = attr(tag, 'clickable') === 'true';
+    const editable = attr(tag, 'class').includes('EditText') || attr(tag, 'editable') === 'true';
+    const bounds = attr(tag, 'bounds');
+
+    const label = contentDesc || text || name;
+    if (!label && !clickable && !editable) continue;
+    // skip the root containers (they cover the whole screen)
+    if (!contentDesc && !text && !name && !clickable && !editable) continue;
+
+    const b = bounds.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
+    let x = 0, y = 0, w = 0, h = 0;
+    if (b) {
+      x = Number(b[1]); y = Number(b[2]); w = Number(b[3]) - Number(b[1]); h = Number(b[4]) - Number(b[2]);
+    } else if (platform === 'ios') {
+      // iOS uses x/y/width/height attributes
+      x = Number(attr(tag, 'x')); y = Number(attr(tag, 'y'));
+      w = Number(attr(tag, 'width')); h = Number(attr(tag, 'height'));
+    }
+    if (w <= 0 || h <= 0) continue;
+
+    let strategy = '';
+    let selector = '';
+    if (platform === 'android') {
+      // A resource-id shared by several widgets is ambiguous for `id=` lookups:
+      // prefer the content-desc (accessibility id) in that case.
+      if (resourceId && !ambiguousIds.has(resourceId)) { strategy = 'id'; selector = resourceId; }
+      else if (contentDesc) { strategy = 'accessibility id'; selector = contentDesc; }
+      else if (name) { strategy = 'accessibility id'; selector = name; }
+      else if (resourceId) { strategy = 'id'; selector = resourceId; }
+      else if (text) { strategy = 'xpath'; selector = `//*[@text="${text}"]`; }
+    } else {
+      if (name) { strategy = 'accessibility id'; selector = name; }
+      else if (label) { strategy = 'accessibility id'; selector = label; }
+      else if (text) { strategy = 'xpath'; selector = `//*[@name="${text}"]`; }
+    }
+    if (!strategy) continue;
+
+    out.push({
+      id: `el${++index}`,
+      label: label || selector,
+      strategy,
+      selector,
+      x, y, w, h,
+      editable,
+    });
+  }
+  return out;
+}
+
+/** HTML page: the screenshot plus tappable overlays. */
+function renderPage(elements: RecordElement[], status: string): string {
+  const overlays = elements
+    .map((e) => {
+      const style = `left:${e.x}px;top:${e.y}px;width:${e.w}px;height:${e.h}px;`;
+      const cls = e.editable ? 'el editable' : 'el';
+      return `<div class="${cls}" style="${style}" data-id="${e.id}" data-selector="${escapeAttr(e.selector)}" data-strategy="${e.strategy}" data-editable="${e.editable}" title="${escapeAttr(e.label)}"></div>`;
+    })
+    .join('\n');
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>rn-e2e Recorder</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
+  header { padding: .6rem 1rem; background: #1d1d1f; display: flex; gap: .8rem; align-items: center; }
+  button { padding: .45rem .9rem; border-radius: 6px; border: 0; cursor: pointer; font-weight: 600; }
+  #stop { background: #d33; color: #fff; }
+  #refresh { background: #3a3a3c; color: #eee; }
+  #status { font-size: .85rem; opacity: .8; }
+  #stage { position: relative; display: inline-block; margin: 1rem; }
+  #shot { display: block; max-width: 100%; }
+  .el { position: absolute; border: 2px solid rgba(80,200,120,.85); background: rgba(80,200,120,.18); border-radius: 3px; cursor: pointer; }
+  .el:hover { background: rgba(80,200,120,.45); }
+  .el.editable { border-color: rgba(90,150,240,.9); background: rgba(90,150,240,.18); }
+  #side { position: fixed; right: 0; top: 0; width: 280px; height: 100%; overflow: auto; background: #1d1d1f; padding: 1rem; font-size: .8rem; }
+  #side div { padding: .2rem 0; border-bottom: 1px solid #333; word-break: break-all; }
+</style></head>
+<body>
+<header>
+  <button id="refresh">Refresh screen</button>
+  <button id="stop">Stop &amp; generate</button>
+  <span id="status">${escapeHtml(status)}</span>
+</header>
+<div id="stage">
+  <img id="shot" alt="device screen">
+  ${overlays}
+</div>
+<div id="side"><b>Elements</b><div id="list"></div></div>
+<script>
+const list = document.getElementById('list');
+const items = ${JSON.stringify(elements.map((e) => ({ id: e.id, label: e.label, selector: e.selector, editable: e.editable })))};
+for (const it of items) {
+  const d = document.createElement('div');
+  d.textContent = it.id + ' · ' + it.label + (it.editable ? ' [input]' : '');
+  list.appendChild(d);
+}
+document.getElementById('refresh').onclick = () => location.reload();
+document.getElementById('stop').onclick = async () => {
+  await fetch('/stop', { method: 'POST' });
+  document.getElementById('status').textContent = 'Recording stopped — generating files…';
+};
+document.getElementById('shot').onload = async () => {
+  const img = document.getElementById('shot');
+  const scale = img.clientWidth / (img.naturalWidth || img.clientWidth);
+  document.querySelectorAll('.el').forEach(el => {
+    el.style.transformOrigin = 'top left';
+    el.style.transform = 'scale(' + scale + ')';
+  });
+};
+document.querySelectorAll('.el').forEach(el => {
+  el.onclick = async () => {
+    const id = el.dataset.id;
+    const sel = el.dataset.selector;
+    const strategy = el.dataset.strategy;
+    const editable = el.dataset.editable === 'true';
+    const status = document.getElementById('status');
+    try {
+      const $el = await fetch('/element', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ strategy, selector: sel })
+      }).then(r => r.json());
+      if (!okOf($el)) throw new Error($el.error || 'element not found');
+      if (editable) {
+        const text = prompt('Text for ' + id + ' (' + sel + '):');
+        if (text === null) return;
+        await fetch('/type', { method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ strategy, selector: sel, text }) });
+        status.textContent = 'Typed into ' + id;
+      } else {
+        await fetch('/tap', { method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ strategy, selector: sel }) });
+        status.textContent = 'Tapped ' + id;
+      }
+      setTimeout(() => location.reload(), 700);
+    } catch (e) {
+      status.textContent = 'Error: ' + e.message;
+    }
+  };
+});
+function okOf(r) { return r && r.ok; }
+</script>
+</body></html>`;
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
+}
+function escapeAttr(s: string): string {
+  return escapeHtml(s);
+}
+
+/** A running recorder UI. */
+export class RecordServer {
+  private server: Server;
+  private client: Browser;
+  private options: RecordServerOptions;
+  private elements: RecordElement[] = [];
+  private status = 'Recording…';
+  /** Port the server listens on (0 = random). */
+  port = 0;
+
+  constructor(options: RecordServerOptions) {
+    this.client = options.client;
+    this.options = options;
+    this.server = createServer((req, res) => {
+      void this.handle(req, res);
+    });
+  }
+
+  /** Start listening; returns the URL to open. */
+  async start(): Promise<string> {
+    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve));
+    const address = this.server.address();
+    this.port = typeof address === 'object' && address ? address.port : 0;
+    return `http://127.0.0.1:${this.port}/`;
+  }
+
+  /** Stop the server. */
+  async close(): Promise<void> {
+    await new Promise<void>((resolve) => this.server.close(() => resolve()));
+  }
+
+  /** Refresh the element list from the live screen. */
+  async refresh(): Promise<RecordElement[]> {
+    const xml = await this.client.getPageSource();
+    const platform = String(this.client.capabilities?.platformName ?? 'android').toLowerCase() === 'ios' ? 'ios' : 'android';
+    this.elements = parseTappableElements(xml, platform);
+    return this.elements;
+  }
+
+  private async screenshotBase64(): Promise<string> {
+    return this.client.takeScreenshot();
+  }
+
+  private async handle(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): Promise<void> {
+    const url = req.url ?? '/';
+    try {
+      if (req.method === 'GET' && (url === '/' || url === '/index.html')) {
+        await this.refresh();
+        const shot = await this.screenshotBase64();
+        const html = renderPage(this.elements, this.status).replace(
+          '<img id="shot" alt="device screen">',
+          `<img id="shot" alt="device screen" src="data:image/png;base64,${shot}">`,
+        );
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(html);
+        return;
+      }
+      if (req.method === 'GET' && url === '/screenshot') {
+        const shot = await this.screenshotBase64();
+        res.writeHead(200, { 'Content-Type': 'image/png' });
+        res.end(Buffer.from(shot, 'base64'));
+        return;
+      }
+      if (req.method === 'POST') {
+        const body = await readBody(req);
+        const payload = body
+          ? (JSON.parse(body) as { strategy: string; selector: string; text?: string })
+          : undefined;
+        if (url !== '/stop' && !payload) {
+          res.writeHead(400).end('bad request');
+          return;
+        }
+        const selector = payload ? buildSelector(payload.strategy, payload.selector) : '';
+        if (url === '/tap' && payload) {
+          const el = await this.client.$(selector);
+          await el.click();
+          this.status = `Tapped ${payload.selector}`;
+        } else if (url === '/type' && payload) {
+          const el = await this.client.$(selector);
+          await el.setValue(payload.text ?? '');
+          this.status = `Typed into ${payload.selector}`;
+        } else if (url === '/stop') {
+          this.status = 'Stopping…';
+          this.options.onStop();
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true }));
+          return;
+        } else {
+          res.writeHead(404).end('not found');
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      res.writeHead(404).end('not found');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.status = `Error: ${message}`;
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: message }));
+    }
+  }
+}
+
+/** Build a WebdriverIO selector from a strategy + selector pair. */
+export function buildSelector(strategy: string, selector: string): string {
+  switch (strategy) {
+    case 'accessibility id':
+      return `~${selector}`;
+    case 'id':
+      return `id=${selector}`;
+    case 'xpath':
+      return `xpath=${selector}`;
+    case 'class name':
+      return `.${selector}`;
+    default:
+      return selector;
+  }
+}
+
+/** Read a request body as a string. */
+async function readBody(req: import('node:http').IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString('utf-8');
+}

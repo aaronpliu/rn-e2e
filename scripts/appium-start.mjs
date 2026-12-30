@@ -4,10 +4,12 @@
  *
  * Usage:
  *   npm run appium:start -- --port 4723 --drivers uiautomator2,xcuitest
+ *   npm run appium:start -- --plugins recorder        # enable action recording (npm run record)
  *
  * - Uses the project-local Appium 4 binary (node_modules/.bin/appium)
  * - If ~/.cache is not writable, redirects HOME/APPIUM_HOME to .appium-home/
  * - Optionally installs drivers before starting
+ * - Optionally installs/starts Appium plugins (e.g. the recorder plugin)
  */
 import { spawnSync, spawn } from 'node:child_process';
 import { accessSync, constants, existsSync, mkdirSync } from 'node:fs';
@@ -22,6 +24,7 @@ const arg = (name, fallback) => {
 const port = arg('port', process.env.APPIUM_PORT ?? '4723');
 const address = arg('address', '127.0.0.1');
 const drivers = (arg('drivers', '') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const plugins = (arg('plugins', '') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const appiumBin = resolve(root, 'node_modules', '.bin', 'appium');
 
 if (!existsSync(appiumBin)) {
@@ -52,8 +55,24 @@ for (const driver of drivers) {
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 
+// Plugins (e.g. the recorder plugin used by `npm run record`)
+for (const plugin of plugins) {
+  const pkg = plugin === 'recorder' ? 'appium-recorder-plugin' : plugin;
+  console.log('Installing plugin:', pkg);
+  const r = spawnSync(appiumBin, ['plugin', 'install', '--source=npm', pkg], { stdio: 'inherit', env });
+  if (r.status !== 0) {
+    console.error(`\nCould not install the plugin "${pkg}".`);
+    console.error('The server starts without it; `npm run record` will report it as unavailable.');
+  }
+}
+
+const serverArgs = ['--base-path', '/', '--address', address, '--port', port];
+if (plugins.length > 0) {
+  serverArgs.push('--use-plugins', plugins.map((p) => (p === 'recorder' ? 'recorder' : p)).join(','));
+}
+
 console.log(`Starting Appium 4 on http://${address}:${port}`);
-const child = spawn(appiumBin, ['--base-path', '/', '--address', address, '--port', port], {
+const child = spawn(appiumBin, serverArgs, {
   stdio: 'inherit',
   env,
 });

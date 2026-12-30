@@ -136,6 +136,30 @@ export interface Engine {
   startVideo?(options?: { timeLimitSec?: number }): Promise<void>;
   /** Optional: stop screen recording and save the video to the given path */
   stopVideo?(path: string): Promise<string>;
+
+  /** Optional: start recording the actions performed on this session */
+  startActionRecording?(): Promise<void>;
+  /** Optional: stop recording and return the recorded actions */
+  stopActionRecording?(): Promise<RecordedAction[]>;
+  /** Optional: the raw WebDriver client, used by the local recorder UI */
+  getClient?(): unknown;
+}
+
+/** One recorded action (see `src/recorder.ts` for the full shape). */
+export interface RecordedAction {
+  n: number;
+  t: string;
+  action: string;
+  element?: {
+    elementId?: string;
+    strategy?: string | null;
+    selector?: string | null;
+    description?: string;
+  };
+  value?: string;
+  secret?: boolean;
+  actions?: unknown;
+  what?: string;
 }
 
 /** Result of a single step, used in reports */

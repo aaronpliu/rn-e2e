@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `npm run record`: record a flow by tapping it on the device. A local page shows the live screen with tappable overlays; every tap is forwarded through Appium so the optional Appium recorder plugin captures a structured action trace, which the framework turns into `locators/<page>.ts`, a `*.nl.md` spec (confirmed `{{logicalName}}` references) and the `*-generated.spec.ts` script. `npm run appium:install:recorder` installs the plugin; Appium must run with `--plugins recorder`.
+
 ## [0.5.0] - 2026-12-30
 
 ### Added

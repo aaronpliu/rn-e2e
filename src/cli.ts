@@ -3,7 +3,7 @@
  *   npx tsx src/cli.ts run --app <app-key> --device android-phone --engine appium
  *   npx tsx src/cli.ts doctor
  */
-import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { runAfterAll, runBeforeAll } from './hooks.ts';
 import { relative, resolve, sep } from 'node:path';
 import { hasProject, loadApps, loadDevices, projectRoot, requireProject } from './config.ts';
@@ -161,6 +161,115 @@ async function main(): Promise<void> {
         console.log('\nNothing written. Review the plan above, then re-run with --write to apply.');
         console.log('Changed entries are NOT auto-overwritten — edit them manually after review if needed.');
       }
+    }
+    return;
+  }
+
+  if (command === 'record') {
+    requireProject();
+    ensureConfig();
+    // Record a flow by tapping it: every action goes through Appium, so the Appium
+    // recorder plugin captures a structured action trace we can turn into a test script.
+    //   npm run record -- --app myapp --device phone-1 --page login
+    const platform = (arg('platform', 'android') as string).toLowerCase() as 'android' | 'ios';
+    const deviceName = arg('device', platform === 'ios' ? 'ios-phone' : 'android-phone')!;
+    const appKey = arg('app', Object.keys(apps)[0])!;
+    const device = devices[deviceName];
+    const app = apps[appKey];
+    if (!device || device.platform !== platform) {
+      console.error(`Device "${deviceName}" not found or platform mismatch (need ${platform}).`);
+      process.exitCode = 2;
+      return;
+    }
+    if (!app) {
+      console.error(`App "${appKey}" not found in config/apps.json.`);
+      process.exitCode = 2;
+      return;
+    }
+    const page = arg('page') ?? 'recorded';
+    const scenarioName = arg('name') ?? `Recorded ${page}`;
+    const feature = arg('feature') ?? `${appKey}/${page}`;
+    const tags = (arg('tags') ?? 'recorded').split(',').map((t) => t.trim()).filter(Boolean);
+
+    const { createEngine } = await import('./engines/Engine.ts');
+    const engine = createEngine('appium');
+    const { RecordServer } = await import('./record-server.ts');
+    const { isRecorderAvailable } = await import('./recorder.ts');
+
+    await engine.start({ device, app, noReset: !process.argv.includes('--reset') });
+    let stopped = false;
+    try {
+      const client = (engine as { getClient?: () => unknown }).getClient?.() as
+        | Parameters<typeof isRecorderAvailable>[0]
+        | undefined;
+      if (!client) throw new Error('The engine does not expose a WebDriver client.');
+      if (!(await isRecorderAvailable(client))) {
+        console.error('The Appium recorder plugin is not available on the running server.');
+        console.error('  Install it:  npm run appium:install:recorder');
+        console.error('  Then start Appium with: npm run appium:start -- --plugins recorder');
+        process.exitCode = 3;
+        return;
+      }
+      await engine.startActionRecording!();
+
+      const { startRecording: startPluginRecording } = await import('./recorder.ts');
+      await startPluginRecording(client);
+
+      const server = new RecordServer({
+        client,
+        onStop: () => { stopped = true; },
+      });
+      const url = await server.start();
+      console.log(`\n🎥 Recorder is running: ${url}`);
+      console.log('   Tap the elements in the page (or press "Stop & generate" when done).');
+      console.log('   Press Ctrl+C to stop and still save what was recorded.\n');
+
+      // Wait until the UI asks to stop (or the user interrupts)
+      await new Promise<void>((resolve) => {
+        const timer = setInterval(() => { if (stopped) { clearInterval(timer); resolve(); } }, 300);
+        process.on('SIGINT', () => { stopped = true; clearInterval(timer); resolve(); });
+      });
+      await server.close();
+
+      const steps = await engine.stopActionRecording!();
+      const { convertRecording, renderNlMarkdown } = await import('./recorder-steps.ts');
+      const conversion = convertRecording(steps);
+      if (conversion.steps.length === 0) {
+        console.error('No actions were recorded — nothing to generate.');
+        process.exitCode = 1;
+        return;
+      }
+
+      // 1) Locators (merged safely through the existing plan/apply flow)
+      const { planLocatorUpdate, applyLocatorPlan, formatLocatorPlan } = await import('./locator-generator.ts');
+      const plan = await planLocatorUpdate(page, conversion.locators);
+      console.log(`\n${formatLocatorPlan(plan)}`);
+      const applied = applyLocatorPlan(plan);
+      console.log(`   locators: ${applied.path}`);
+
+      // 2) The natural-language spec (bindings are confirmed {{logicalName}} references)
+      const scenarioDir = resolve(projectRoot(), 'scenarios', feature);
+      mkdirSync(scenarioDir, { recursive: true });
+      const nlPath = resolve(scenarioDir, `${page}.nl.md`);
+      writeFileSync(nlPath, renderNlMarkdown(scenarioName, appKey, tags, conversion));
+
+      // 3) The test script (through the same confirmed-binding pipeline as gen:scenarios)
+      const { parseNlSpec, generateScenarioCode } = await import('./nl-scenario.ts');
+      const spec = parseNlSpec(readFileSync(nlPath, 'utf-8'), scenarioName);
+      const { frameworkSpecifier } = await import('./config.ts');
+      const { code, unresolved } = generateScenarioCode(
+        spec, conversion.locators, frameworkSpecifier(nlPath, 'scenario.ts'), {},
+      );
+      const specPath = resolve(scenarioDir, `${page}-generated.spec.ts`);
+      writeFileSync(specPath, code);
+      console.log(`   NL spec:  ${nlPath}`);
+      console.log(`   script:   ${specPath}`);
+      if (unresolved.length > 0) {
+        console.warn(`\n⚠️ ${unresolved.length} step(s) could not be bound automatically — review the generated script.`);
+      }
+      console.log('\nNext: npm run test:android -- --app ' + appKey + ' --feature ' + feature);
+    } finally {
+      await engine.stop().catch(() => {});
     }
     return;
   }

@@ -375,3 +375,61 @@ test('nl-match: fuzzy scoring ranks candidates but never binds', async () => {
   assert.equal(studentRanked[0].name, 'studentBtn');
 });
 
+
+test('recorder-steps: converts recorded actions into locators, DSL and NL prose', async () => {
+  const { convertRecording, renderNlMarkdown, logicalNameFor } = await import('../src/recorder-steps.ts');
+  const steps = [
+    { n: 1, t: 'x', action: 'click', element: { elementId: 'e1', strategy: 'accessibility id', selector: '学生' } },
+    { n: 2, t: 'x', action: 'type', element: { elementId: 'e2', strategy: 'id', selector: 'login-textinput-1' }, value: 'demo' },
+    { n: 3, t: 'x', action: 'click', element: { elementId: 'e3', strategy: 'accessibility id', selector: '登录' } },
+    { n: 4, t: 'x', action: 'type', element: { elementId: 'e4', strategy: 'accessibility id', selector: '密码输入框' }, value: '__PASSWORD__', secret: true },
+  ];
+  const conv = convertRecording(steps);
+  // meaningful names
+  assert.equal(conv.elements[0].name, 'studentRole');
+  assert.equal(conv.elements[2].name, 'loginButton');
+  // locator entries carry the recorded strategy
+  assert.equal(conv.locators.studentRole.strategies[0].kind, 'accessibilityLabel');
+  assert.equal(conv.locators.loginTextinput1.strategies[0].kind, 'resourceId');
+  // a secret is never written in clear
+  const nl = renderNlMarkdown('Recorded flow', 'myapp', ['recorded'], conv);
+  assert.ok(!nl.includes('__PASSWORD__'), 'the secret value must not appear in the spec');
+  assert.match(nl, /## Elements/);
+  assert.match(nl, /Tap the \{\{studentRole\}\}/);
+  assert.match(nl, /Type demo into \{\{loginTextinput1\}\}/);
+  // a name without a usable id falls back to a positional name
+  assert.equal(logicalNameFor({ kind: 'accessibilityLabel', value: '登录' }, '登录', 7), 'loginButton');
+});
+
+test('recorder-steps: round-trip through the confirmed-binding pipeline yields a script', async () => {
+  const { convertRecording, renderNlMarkdown } = await import('../src/recorder-steps.ts');
+  const { parseNlSpec, generateScenarioCode } = await import('../src/nl-scenario.ts');
+  const steps = [
+    { n: 1, t: 'x', action: 'click', element: { elementId: 'e1', strategy: 'accessibility id', selector: '登录' } },
+  ];
+  const conv = convertRecording(steps);
+  const nl = renderNlMarkdown('Recorded flow', 'myapp', [], conv);
+  const spec = parseNlSpec(nl, 'fb');
+  const { code, unresolved } = generateScenarioCode(spec, conv.locators, '#framework/scenario.ts', {});
+  assert.equal(unresolved.length, 0, 'a recorded flow must resolve without TODOs');
+  assert.match(code, /await t\.tap\('loginButton'\)/);
+});
+
+test('record-server: parses the Appium page source into tappable elements', async () => {
+  const { parseTappableElements, buildSelector } = await import('../src/record-server.ts');
+  const xml = `<hierarchy>
+    <android.widget.Button class="android.widget.Button" text="Login" content-desc="" resource-id="login-button-1" clickable="true" bounds="[10,20][110,80]"></android.widget.Button>
+    <android.widget.EditText class="android.widget.EditText" text="" content-desc="Account" resource-id="account-1" clickable="false" bounds="[0,100][500,180]"></android.widget.EditText>
+  </hierarchy>`;
+  const els = parseTappableElements(xml, 'android');
+  assert.equal(els.length, 2);
+  const button = els.find((e) => e.selector === 'login-button-1')!;
+  assert.equal(button.label, 'Login');
+  assert.equal(button.x, 10);
+  assert.equal(button.w, 100);
+  const input = els.find((e) => e.selector === 'account-1')!;
+  assert.equal(input.editable, true);
+  // selectors
+  assert.equal(buildSelector('accessibility id', 'Login'), '~Login');
+  assert.equal(buildSelector('id', 'login-button-1'), 'id=login-button-1');
+});

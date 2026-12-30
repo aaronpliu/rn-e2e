@@ -273,7 +273,7 @@ scenario('Login succeeds', async (t) => {
 | | `dismissKeyboard()` / `openDeepLink(url)` | Hide keyboard / deep link |
 | Assertions | `see(name, expected?)` / `dontSee(name)` / `assertText(name, expected)` | Visibility + text |
 | Condition waits | `waitUntil(name)` / `waitGone(name)` | Wait for appear / disappear |
-| API | `t.api.call/get/post/put/delete(...)` | Unified HTTP entrance (see 4.8) |
+| API | `t.api.call/get/post/put/delete(...)` | Unified HTTP entrance (see 4.9) |
 | Escape hatch | `UNSAFE_pause(ms)` | Discouraged fixed wait |
 
 Every verb is recorded as a step in JUnit / HTML reports; failures auto-capture a screenshot.
@@ -486,7 +486,66 @@ exact even if the NL wording changes:
 }
 ```
 
-### 4.7 Organizing scenarios by feature
+### 4.7 Record a flow by tapping it (`npm run record`)
+
+Instead of writing anything, a QA can **perform the flow on the device** and let the
+framework turn it into a test script.
+
+```bash
+# 1) Install + start Appium with the recorder plugin (one-time):
+npm run appium:install:recorder
+npm run appium:start -- --port 4723 --plugins recorder
+
+# 2) Start the recorder (it opens a local page with the device screen):
+npm run record -- --app myapp --device phone-1 --page login --name "Login flow"
+
+# 3) Tap the elements in the page; press "Stop & generate" when done.
+```
+
+You get three artifacts, all reviewable:
+
+| Artifact | Content |
+|---|---|
+| `locators/login.ts` | The locators that were actually used (merged safely — existing names are kept) |
+| `scenarios/<app>/<login>/login.nl.md` | The flow in plain language, with confirmed `{{logicalName}}` references |
+| `scenarios/<app>/<login>/login-generated.spec.ts` | The runnable test script |
+
+#### How it works (and why it is not Playwright's `codegen`)
+
+Playwright drives the browser itself, so it knows the DOM node behind every click.
+On a phone the **user** touches the screen — the touch event is never seen by Appium
+(injected gestures are not even re-emitted to `adb shell getevent`). So a raw touch
+cannot be captured.
+
+Instead, the recorder drives the app **through Appium**: the local page shows the
+device screenshot, and each click is sent as an Appium command. The optional
+[Appium recorder plugin](https://www.npmjs.com/package/appium-recorder-plugin)
+records those commands, which gives a **structured action trace**:
+
+```
+click  →  t.tap('loginButton')
+type   →  t.type('usernameField', 'demo')
+clear  →  t.clear('passwordField')
+```
+
+That trace is turned into locators, prose and DSL calls by the framework — the same
+confirmed-binding pipeline as `gen:scenarios`, so the generated script needs **no
+review to be correct** (only to be re-worded).
+
+| Parameter | Values | Meaning |
+|---|---|---|
+| `--app <key>` | app key | The app to record against (**required**) |
+| `--device <name>` | device from `config/devices.json` | The device to drive |
+| `--page <name>` | e.g. `login` | Name of the locator file and the feature folder |
+| `--name <title>` | free text | Title of the generated scenario |
+| `--feature <f>` | e.g. `myapp/login` | Where the scenario is written (default `<app>/<page>`) |
+| `--tags <a,b>` | comma separated | Tags of the generated scenario (default `recorded`) |
+| `--reset` | flag | Reinstall the app before recording |
+
+> The recorder plugin is **optional**. Without it the command says so and exits;
+> everything else in the framework works unchanged.
+
+### 4.8 Organizing scenarios by feature
 
 ```
 scenarios/
@@ -504,7 +563,7 @@ npm run list                                                     # scenarios by 
 npm run test:android -- --app myapp --feature myapp/login         # one feature
 ```
 
-### 4.8 API helper (test data, setup, third-party reporting)
+### 4.9 API helper (test data, setup, third-party reporting)
 
 Not everything should be driven through the UI. Use the unified API entrance `t.api`
 to retrieve test data, seed backend state, or push results to a reporting platform:
@@ -610,6 +669,7 @@ reserved: `maestro`, `detox`, `agentDevice`.
 | `npm run discover -- --generate --page <page> [--write]` | Plan / write page locators |
 | `npm run gen:scenarios [--check] [<file>]` | Generate scenarios from `*.nl.md` (`--check` = CI gate, `<file>` = one spec) |
 | `npm run gen:scenarios -- --bind <file>` | Confirm missing element bindings interactively |
+| `npm run record` | Record a flow by tapping it → locators + NL spec + test script (needs the recorder plugin) |
 | `npm run test:android` / `test:ios` | Run tests (`--app`, `--device`, `--shards`, `--repeat-per-device`, `--feature`, `--tag`, `--filter`, `--retry N`, `--timeout`, `--reset`, `--trace`, `--record`) |
 | `npm run test:android -- --dry-run` | Preview matching scenarios without running |
 | `npm run api` | Standalone API call (`--endpoint`, `--body`, `--param`, `--method`) |

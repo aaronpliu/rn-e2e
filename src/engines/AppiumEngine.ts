@@ -13,6 +13,7 @@ import { remote } from 'webdriverio';
 // WebdriverIO 9's Browser / Element types are a global namespace; no import needed.
 import type { DeviceAppPair, Engine } from '../types.ts';
 import { resolveAppFile } from '../config.ts';
+import type { RecordedAction } from '../types.ts';
 import { strategiesFor, toWdioSelector, type Strategy } from '../locators.ts';
 
 export class AppiumEngine implements Engine {
@@ -246,5 +247,23 @@ export class AppiumEngine implements Engine {
   async stopVideo(path: string): Promise<string> {
     await this.browser.saveRecordingScreen(path);
     return path;
+  }
+
+  /** Start recording the actions performed on this session (needs the Appium recorder plugin). */
+  async startActionRecording(): Promise<void> {
+    const { startRecording } = await import('../recorder.ts');
+    await startRecording(this.browser);
+  }
+
+  /** Stop recording and return the recorded actions. */
+  async stopActionRecording(): Promise<RecordedAction[]> {
+    const { stopRecording, recordedSteps } = await import('../recorder.ts');
+    const payload = await stopRecording(this.browser);
+    return recordedSteps(payload) as RecordedAction[];
+  }
+
+  /** The raw WebDriver client (used by the local recorder UI). */
+  getClient(): WebdriverIO.Browser {
+    return this.browser;
   }
 }

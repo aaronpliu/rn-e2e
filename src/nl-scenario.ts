@@ -151,7 +151,8 @@ export function detectVerb(step: string): { method: string; value?: string } {
   if (/^(verify|check|confirm|assert|see|expect|ensure)\b/i.test(s) || /\bis visible\b|\bare visible\b|\bvisible\b/i.test(lower)) {
     return { method: 'see' };
   }
-  const typeM = s.match(/^(?:enter|type|input|fill)\s+(.*?)\s+(?:in|into|with)\s+(.*)$/i);
+  const typeM = s.match(/^(?:enter|type|input|fill)\s+(.*?)\s+(?:in|into|with)\s+(.*)$/i)
+    ?? s.match(/^(?:type|input|enter)\s+["'`](.*?)["'`]\s+(?:in|into)\s+(.*)$/i);
   if (typeM) return { method: 'type', value: typeM[1].trim() };
   if (/\b(tap|click|press|select|open|choose)\b/i.test(s)) return { method: 'tap' };
   if (/\b(scroll|swipe)\b/i.test(s)) return { method: 'scrollUntilVisible' };
@@ -200,7 +201,7 @@ export function generateScenarioCode(
     }
 
     bindings[s.trim()] = name;
-    const { method, value } = detectVerb(prose);
+    const { method, value } = detectVerb(s);
     if (method === 'type') body.push(`  await t.type('${name}', ${JSON.stringify(value ?? '')}); // ${prose}`);
     else if (method === 'scrollUntilVisible') body.push(`  await t.scrollUntilVisible('${name}'); // ${prose}`);
     else if (method === 'waitUntil') body.push(`  await t.waitUntil('${name}'); // ${prose}`);

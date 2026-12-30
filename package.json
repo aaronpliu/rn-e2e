@@ -22,7 +22,9 @@
     "appium:start": "node scripts/appium-start.mjs",
     "appium:install": "node scripts/appium-start.mjs --drivers uiautomator2,xcuitest",
     "init": "node scripts/init-project.mjs",
-    "release:publish": "node scripts/publish-release.mjs"
+    "release:publish": "node scripts/publish-release.mjs",
+    "record": "tsx src/cli.ts record",
+    "appium:install:recorder": "node scripts/appium-start.mjs --plugins recorder"
   },
   "dependencies": {
     "webdriverio": "^9.12.0"

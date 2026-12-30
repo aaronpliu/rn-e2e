@@ -42,6 +42,7 @@ an external app test project.
 - Scaffold external project: `npm run init -- --dir ../my-app-tests --app <app-key> --package com.example.app`
 - Preview: `npm run test:android -- --app <app-key> --dry-run` or `--filter <text>`
 - Record video evidence: `npm run test:android -- --app <app-key> --record [on-failure]` (chunked, unlimited; `--record-chunk <sec>`, `--record-time-limit <sec>`)
+- Record a flow by tapping it: `npm run record -- --app <app-key> --device <dev> --page <page>` (needs `npm run appium:install:recorder` and Appium started with `--plugins recorder`)
 - Start Appium: `npm run appium:start`
 - Standalone API call: `npm run api -- --endpoint <group.path> [--body JSON] [--param k=v]`
 - External app project: `E2E_ROOT=/path/to/project npm run test:android -- --app <app-key>`
@@ -72,6 +73,16 @@ to auto-discover the element's real properties and generates the registry entry,
 confirms the binding. NL specs live in feature folders as `*.nl.md`; generated counterparts
 are `*-generated.spec.ts`. Run `npm run gen:scenarios` and `npm run list`. CI runs only
 generated `.spec.ts` with zero LLM calls.
+
+## Recording a flow by tapping it
+
+Use `npm run record` when a QA can demonstrate the flow faster than describe it. The
+command serves a local page with the device screen; every tap is forwarded **through
+Appium**, so the optional Appium recorder plugin captures a structured action trace.
+The framework then writes the locators, the `*.nl.md` spec (with confirmed
+`{{logicalName}}` references) and the `*-generated.spec.ts` script. Raw physical
+touches cannot be captured on Android (Appium never sees them) — the recorder UI is
+the supported path. See README §4.7.
 
 ## Releases
 
