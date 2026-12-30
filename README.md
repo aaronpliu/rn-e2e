@@ -499,7 +499,7 @@ npm run appium:start -- --port 4723 --plugins recorder --plugin-recorder-ui
 # 2) Start the recorder (it opens a local page with the device screen):
 npm run record -- --app myapp --device phone-1 --page login --name "Login flow"
 
-# 3) Tap the elements in the page; press "Stop & generate" when done.
+# 3) The browser opens automatically; tap the green boxes, then press "Stop & generate".
 ```
 
 You get three artifacts, all reviewable:
@@ -541,6 +541,7 @@ review to be correct** (only to be re-worded).
 | `--feature <f>` | e.g. `myapp/login` | Where the scenario is written (default `<app>/<page>`) |
 | `--tags <a,b>` | comma separated | Tags of the generated scenario (default `recorded`) |
 | `--reset` | flag | Reinstall the app before recording |
+| `--no-open` | flag | Do not auto-open the recorder page in your browser |
 
 #### Two recorder UIs — pick one
 

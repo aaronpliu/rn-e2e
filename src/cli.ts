@@ -218,9 +218,16 @@ async function main(): Promise<void> {
         onStop: () => { stopped = true; },
       });
       const url = await server.start();
-      console.log(`\n🎥 Recorder is running: ${url}`);
-      console.log('   Tap the elements in the page (or press "Stop & generate" when done).');
-      console.log('   Press Ctrl+C to stop and still save what was recorded.\n');
+      console.log(`\n🎥 Recording started automatically — open: ${url}`);
+      console.log('   Click the green boxes in that page to perform the flow (no Record button to press).');
+      console.log('   Press "Stop & generate" in the page, or Ctrl+C here, to finish.\n');
+      // Open the recorder page in the default browser (macOS / Linux / Windows); never fail the run
+      if (!process.argv.includes('--no-open')) {
+        const { spawnSync } = await import('node:child_process');
+        const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
+        const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
+        try { spawnSync(opener, args, { stdio: 'ignore' }); } catch { /* ignore */ }
+      }
 
       // Wait until the UI asks to stop (or the user interrupts)
       await new Promise<void>((resolve) => {
