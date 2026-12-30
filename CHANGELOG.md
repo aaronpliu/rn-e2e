@@ -7,20 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
 ### Added
 - Safe locator regeneration: `discover --generate` now produces a **plan** (added / changed before→after / not-on-screen / unchanged, plus scenario impact analysis and unused-entry cleanup candidates) and writes only with `--write` (keeps existing entries, creates a `.bak` backup; changed entries are never auto-overwritten).
-
-### Changed
-- Generated locator/scenario imports follow one rule: `#framework/<file>` when the generated file is inside the framework root, otherwise a relative `../..` path (canonicalized for symlinks).
-
-### Changed
-- Generated locator files (`discover --generate`), `npm run init` scaffolds, and `gen:scenarios` now use **relative** import paths (canonicalized via realpath so symlinks like /tmp work) instead of absolute framework paths.
-
-### Added
 - `discover --generate --page <page>`: scans the live page and writes/merges a `defineLocators` file automatically (filters noise, drops ambiguous resource-ids, prefers content-desc).
 - Deterministic NL→scenario generator (`npm run gen:scenarios`): `*.nl.md` steps → `*-generated.spec.ts` via locator alias matching, no LLM; `--check` verifies sync; unmatched steps become TODO comments.
 
 ### Changed
+- Generated locator/scenario imports follow one rule: `#framework/<file>` when the generated file is inside the framework root, otherwise a relative `../..` path (canonicalized for symlinks).
+- Generated locator files (`discover --generate`), `npm run init` scaffolds, and `gen:scenarios` now use **relative** import paths (canonicalized via realpath so symlinks like /tmp work) instead of absolute framework paths.
 - License updated from MIT to modified MIT with a "No Claude" restriction (Software may not be used with Anthropic Claude AI models/tools). Not standard OSI-approved MIT.
 
 ## [0.2.2] - 2026-12-30
