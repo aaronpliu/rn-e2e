@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- NL→element matching no longer produces false positives: aliases are matched on word boundaries (so `login` no longer matches `loginTextinput1`), a confidence threshold turns weak guesses into `// TODO` comments, and common English UI wording maps to the app's real (e.g. Chinese) labels via a bilingual synonym table.
+
+### Added
+- `## Elements` section in `*.nl.md` specs to pin a phrase to a logical element explicitly (overrides fuzzy matching); unmatched steps now print how to fix them (generate the page locators / add the mapping / extend aliases).
+
 ### Added
 - `npm run gen:scenarios -- <file>` generates a single spec instead of all of them (match by file name, path, or path fragment); ambiguous or unmatched targets list the available specs and exit with code 2.
 

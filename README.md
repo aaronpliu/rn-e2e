@@ -231,8 +231,8 @@ npm run discover -- --platform android --device <dev> --generate --page login --
 npm run gen:scenarios
 #    -> writes <name>-generated.spec.ts ; unresolved steps become // TODO comments.
 #    Just one spec (by file name, path, or fragment):
-npm run gen:scenarios -- lexue-login.nl.md
-npm run gen:scenarios -- scenarios/myapp/login/lexue-login.nl.md
+npm run gen:scenarios -- login.nl.md
+npm run gen:scenarios -- scenarios/myapp/login/login.nl.md
 #    Check sync (CI): npm run gen:scenarios --check
 
 # 4) Run it — with optional video evidence:
@@ -247,6 +247,26 @@ npm run test:android -- --app myapp --feature <app>/<feature> --record on-failur
 | `discover --generate` | Never overwrites silently: `changed` entries are **not** auto-applied, existing names always win, a `.bak` backup is kept |
 | `gen:scenarios` | Deterministic and LLM-free; unmatched NL steps become `// TODO` comments instead of guesses |
 | `gen:scenarios --check` | Fails when a `*.nl.md` has no up-to-date `*-generated.spec.ts` (CI gate) |
+| `gen:scenarios -- <file>` | Regenerates a single spec (by file name, path, or path fragment) |
+
+**How a step is matched to an element** (in order of precedence):
+
+1. **Explicit mapping** in the spec — a `## Elements` section pins a phrase to a logical name:
+   ```markdown
+   ## Elements
+
+   home page greeting: welcomeText
+   Chinese subject: chineseCard
+   ```
+2. **Alias match** — the phrase contains a locator `alias` (word-boundary aware, so `login`
+   does not match `loginTextinput1`).
+3. **Bilingual synonym** — common English UI wording maps to the app's real UI labels
+   (`login` → `登录`, `student` → `学生`, `username` → `账号`, …).
+4. **Logical name / description** match.
+
+Anything below a confidence threshold is reported as a `// TODO` (never a silent guess), and
+the summary tells you how to fix it: generate the missing page locators, add an `## Elements`
+mapping, or extend the locator `aliases`.
 | `test --record` | Video evidence per scenario; unlimited length (clips rotate and merge with ffmpeg) |
 
 #### Regenerating after the page changes

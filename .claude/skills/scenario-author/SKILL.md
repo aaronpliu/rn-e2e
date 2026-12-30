@@ -115,6 +115,18 @@ wait/reset) and matches elements via locator `aliases`/`description`. Unmatched 
 emitted as `// TODO` comments. `--check` verifies sync (CI). If a step is unmapped, refine
 the locator aliases (see locator-author) or edit the generated file manually.
 
+### Pinning a phrase to a logical element
+
+When fuzzy matching is not enough (or the element is on another page), pin it explicitly in
+the `*.nl.md` spec — this always wins over fuzzy matching:
+
+```markdown
+## Elements
+
+home page greeting: welcomeText
+Chinese subject: chineseCard
+```
+
 ## Notes
 
 - The `aliases` field in `locators/*.ts` is the NL→logical-name vocabulary. When the

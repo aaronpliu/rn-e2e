@@ -112,7 +112,14 @@ for (const nlPath of nlSpecs) {
 }
 
 if (unresolvedTotal > 0) {
-  console.warn(`\n⚠️ ${unresolvedTotal} step(s) could not be matched deterministically and were left as TODO comments. Refine aliases/locators or use the scenario-author skill.`);
+  console.warn(`\n⚠️ ${unresolvedTotal} step(s) could not be matched deterministically and were left as TODO comments.`);
+  console.warn('   Fix by either:');
+  console.warn('   a) generating the missing page locators — open the screen and run:');
+  console.warn('      npm run discover -- --platform android --device <dev> --generate --page <page> --write');
+  console.warn('   b) declaring the mapping explicitly in the *.nl.md spec:');
+  console.warn('      ## Elements');
+  console.warn('      <phrase from the step>: <logicalName>');
+  console.warn('   c) adding English aliases to locators/<page>.ts (aliases: [...]) or using the scenario-author skill.');
 }
 if (missing > 0) {
   console.error(`\n${missing} generated scenario(s) are missing or out of date. Run without --check to regenerate.`);

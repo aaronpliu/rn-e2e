@@ -316,3 +316,36 @@ test('gen-scenarios: single-spec target matching (file name, path, fragment)', a
   assert.equal(spec.app, 'myapp');
   assert.equal(spec.steps.length, 1);
 });
+
+test('nl matching: word boundaries, bilingual synonyms and score threshold', async () => {
+  const { matchLogicalName, MIN_MATCH_SCORE } = await import('../src/nl-scenario.ts');
+  const locators = {
+    loginTextinput1: { description: 'EditText "请输入账号"', aliases: ['请输入账号', '账号输入框'], strategies: [{ kind: 'text' as const, value: '请输入账号' }] },
+    loginButton1: { description: 'Button "登录"', aliases: ['登录'], strategies: [{ kind: 'text' as const, value: '登录' }] },
+    studentBtn: { description: 'Button "学生"', aliases: ['学生'], strategies: [{ kind: 'text' as const, value: '学生' }] },
+    techId: { description: 'Button "login-pressable-1"', aliases: ['login-pressable-1'], strategies: [{ kind: 'resourceId' as const, value: 'login-pressable-1' }] },
+  };
+  // English phrase → Chinese UI label via synonyms
+  assert.equal(matchLogicalName('Tap the Login button.', locators)?.name, 'loginButton1');
+  assert.equal(matchLogicalName('select the Student role', locators)?.name, 'studentBtn');
+  // "login" must not match "loginTextinput1" / "login-pressable-1" (word boundary)
+  const m = matchLogicalName('Tap the Login button.', locators);
+  assert.ok(m && m.name !== 'techId', 'technical id must not win over the real button');
+  // Chinese alias matches directly
+  assert.equal(matchLogicalName('点击登录', locators)?.name, 'loginButton1');
+  // Unrelated phrase → no match (reported as TODO instead of a guess)
+  assert.equal(matchLogicalName('Open the Chinese subject.', locators), undefined);
+  assert.ok(MIN_MATCH_SCORE > 0);
+});
+
+test('nl spec: explicit Elements mapping overrides fuzzy matching', async () => {
+  const { parseNlSpec, generateScenarioCode } = await import('../src/nl-scenario.ts');
+  const md = `# Title\n\nApp: myapp\n\n## Elements\n\nhome greeting: welcomeText\nchinese subject: chineseCard\n\n## Steps\n\n1. Verify the home greeting is visible.\n2. Open the Chinese subject.\n`;
+  const spec = parseNlSpec(md, 'fb');
+  assert.equal(spec.elementMap['home greeting'], 'welcomeText');
+  assert.equal(spec.elementMap['chinese subject'], 'chineseCard');
+  const { code, unresolved } = generateScenarioCode(spec, {});
+  assert.equal(unresolved.length, 0);
+  assert.match(code, /t\.see\('welcomeText'\)/);
+  assert.match(code, /t\.tap\('chineseCard'\)/);
+});
