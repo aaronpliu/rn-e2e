@@ -21,7 +21,8 @@
     "api": "tsx src/cli.ts api",
     "appium:start": "node scripts/appium-start.mjs",
     "appium:install": "node scripts/appium-start.mjs --drivers uiautomator2,xcuitest",
-    "init": "node scripts/init-project.mjs"
+    "init": "node scripts/init-project.mjs",
+    "release:publish": "node scripts/publish-release.mjs"
   },
   "dependencies": {
     "webdriverio": "^9.12.0"

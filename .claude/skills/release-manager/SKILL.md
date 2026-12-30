@@ -43,9 +43,14 @@ Use this skill to bump the project version and prepare a release consistently.
    git add package.json package-lock.json CHANGELOG.md
    git commit -m "chore: release vX.Y.Z"
    git tag vX.Y.Z
+   git push origin main vX.Y.Z
+   npm run release:publish
    ```
 
-   Do NOT commit or tag automatically — let the user decide.
+   `npm run release:publish` runs `scripts/publish-release.mjs`, which extracts the
+   `[X.Y.Z]` section from `CHANGELOG.md` and creates (or updates) the GitHub Release
+   page via the REST API using `GH_TOKEN` / `GITHUB_TOKEN` or the macOS git credential
+   helper (`repo` scope). Do NOT commit, tag, or publish automatically — let the user decide.
 
 ## Notes
 

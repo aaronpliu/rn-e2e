@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `npm run release:publish` (`scripts/publish-release.mjs`) creates/updates the GitHub Release page from the version's `CHANGELOG.md` section via the GitHub REST API (uses `GH_TOKEN` or git credential helper).
+
 ## [0.4.0] - 2026-12-30
 
 ### Added
