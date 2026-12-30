@@ -494,7 +494,7 @@ framework turn it into a test script.
 ```bash
 # 1) Install + start Appium with the recorder plugin (one-time):
 npm run appium:install:recorder
-npm run appium:start -- --port 4723 --plugins recorder
+npm run appium:start -- --port 4723 --plugins recorder --plugin-recorder-ui
 
 # 2) Start the recorder (it opens a local page with the device screen):
 npm run record -- --app myapp --device phone-1 --page login --name "Login flow"
@@ -541,6 +541,18 @@ review to be correct** (only to be re-worded).
 | `--feature <f>` | e.g. `myapp/login` | Where the scenario is written (default `<app>/<page>`) |
 | `--tags <a,b>` | comma separated | Tags of the generated scenario (default `recorded`) |
 | `--reset` | flag | Reinstall the app before recording |
+
+#### Two recorder UIs — pick one
+
+| UI | How to reach it | What it is for |
+|---|---|---|
+| **The framework's recorder page** (default) | `npm run record` prints a local URL | Tap the device screen in the browser; the framework writes the locators, the NL spec and the script |
+| **The plugin's recordings page** | `http://127.0.0.1:4723/recorder/` (needs `--plugin-recorder-ui`) | The plugin's own page: list sessions, press **Record**, inspect the steps, the generated code and `locators.md` |
+
+The plugin's page needs Appium to be started with `--plugin-recorder-ui`, and it needs a
+**non-dot-prefixed** Appium home: Express' `send` (which serves that page) refuses paths
+with dot-prefixed segments, so the framework uses `appium-home/` rather than
+`.appium-home/` for its local Appium home.
 
 > The recorder plugin is **optional**. Without it the command says so and exits;
 > everything else in the framework works unchanged.

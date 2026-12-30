@@ -7,7 +7,7 @@
  *   npm run appium:start -- --plugins recorder        # enable action recording (npm run record)
  *
  * - Uses the project-local Appium 4 binary (node_modules/.bin/appium)
- * - If ~/.cache is not writable, redirects HOME/APPIUM_HOME to .appium-home/
+ * - If ~/.cache is not writable, redirects HOME/APPIUM_HOME to appium-home/ (no dot prefix!)
  * - Optionally installs drivers before starting
  * - Optionally installs/starts Appium plugins (e.g. the recorder plugin)
  */
@@ -32,8 +32,11 @@ if (!existsSync(appiumBin)) {
   process.exit(1);
 }
 
-// Ensure a writable HOME/APPIUM_HOME for environments where ~/.cache is restricted
-const localHome = resolve(root, '.appium-home');
+// Ensure a writable HOME/APPIUM_HOME for environments where ~/.cache is restricted.
+// NOTE: the folder must NOT start with a dot — Express' `send` (used by the Appium
+// recorder plugin to serve its recordings page) refuses paths with dot-prefixed
+// segments, which would make the recorder page return 404.
+const localHome = resolve(root, 'appium-home');
 let env = { ...process.env };
 let cacheWritable = false;
 try {
@@ -69,6 +72,19 @@ for (const plugin of plugins) {
 const serverArgs = ['--base-path', '/', '--address', address, '--port', port];
 if (plugins.length > 0) {
   serverArgs.push('--use-plugins', plugins.map((p) => (p === 'recorder' ? 'recorder' : p)).join(','));
+}
+// Forward any plugin-specific flags, e.g. --plugin-recorder-ui, --plugin-recorder-mode=all
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i];
+  if (a.startsWith('--plugin-')) {
+    serverArgs.push(a);
+    // boolean flags have no value; valued flags take the next argument
+    const next = argv[i + 1];
+    if (next && !next.startsWith('--')) {
+      serverArgs.push(next);
+      i++;
+    }
+  }
 }
 
 console.log(`Starting Appium 4 on http://${address}:${port}`);
