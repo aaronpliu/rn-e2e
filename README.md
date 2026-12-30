@@ -157,7 +157,7 @@ export default defineLocators({
 > The framework's `src/` stays app-agnostic: it holds the locator *types* and *loader*
 > only. Concrete page locators belong to each app project (`E2E_ROOT/locators/`).
 
-To create a page file without writing TS, use the **locator-author** skill (see 4.4).
+To create a page file without writing TS, use the **locator-author** skill (see 4.5) — or let the framework write it for you (see 4.3).
 
 #### How a test case resolves a locator
 
@@ -206,12 +206,112 @@ scenario('Login succeeds', async (t) => {
 | | `dismissKeyboard()` / `openDeepLink(url)` | Hide keyboard / deep link |
 | Assertions | `see(name, expected?)` / `dontSee(name)` / `assertText(name, expected)` | Visibility + text |
 | Condition waits | `waitUntil(name)` / `waitGone(name)` | Wait for appear / disappear |
-| API | `t.api.call/get/post/put/delete(...)` | Unified HTTP entrance (see 4.6) |
+| API | `t.api.call/get/post/put/delete(...)` | Unified HTTP entrance (see 4.7) |
 | Escape hatch | `UNSAFE_pause(ms)` | Discouraged fixed wait |
 
 Every verb is recorded as a step in JUnit / HTML reports; failures auto-capture a screenshot.
 
-### 4.6 API helper (test data, setup, third-party reporting)
+### 4.3 One-command flow: natural language only (no element code)
+
+QA never writes element properties or selectors. The whole loop is 4 commands:
+
+```bash
+export E2E_ROOT=../my-app-tests      # your app test project (created by `npm run init`)
+
+# 1) Open the target screen on the device, then PLAN the locator update:
+npm run discover -- --platform android --device <dev> --generate --page login
+#    -> prints a plan (added / changed / not-on-screen + impacted scenarios); nothing written.
+#    Review it, then apply:
+npm run discover -- --platform android --device <dev> --generate --page login --write
+#    -> writes/merges locators/login.ts (existing entries preserved, .bak backup kept).
+
+# 2) Describe the flow in plain language: scenarios/<app>/<feature>/<name>.nl.md
+
+# 3) Generate the test script (deterministic, no LLM):
+npm run gen:scenarios
+#    -> writes <name>-generated.spec.ts ; unresolved steps become // TODO comments.
+#    Check sync (CI): npm run gen:scenarios --check
+
+# 4) Run it — with optional video evidence:
+npm run test:android -- --app myapp --feature <app>/<feature> --record on-failure
+#    -> report.html + timeline.json + (video only for failed scenarios)
+```
+
+#### What each command guarantees
+
+| Step | Guarantee |
+|---|---|
+| `discover --generate` | Never overwrites silently: `changed` entries are **not** auto-applied, existing names always win, a `.bak` backup is kept |
+| `gen:scenarios` | Deterministic and LLM-free; unmatched NL steps become `// TODO` comments instead of guesses |
+| `gen:scenarios --check` | Fails when a `*.nl.md` has no up-to-date `*-generated.spec.ts` (CI gate) |
+| `test --record` | Video evidence per scenario; unlimited length (clips rotate and merge with ffmpeg) |
+
+#### Regenerating after the page changes
+
+`--generate` is safe to re-run: it diffs the live page against the existing locator file and
+prints a plan before touching anything:
+
+- `added` — new elements found on the page (appended on `--write`)
+- `changed` — same logical name but different strategies; **not auto-overwritten** — QA reviews before/after and edits manually
+- `not on current screen` — existing entries missing from this scan (kept; may be stale or just off-screen)
+- `unchanged` — same strategies
+- `⚠ referenced by scenarios` — changed/removed entries that test scripts use (impact analysis)
+- `ℹ not referenced by any scenario` — cleanup candidates
+
+Run without `--write` to review; re-run with `--write` to apply (backup `.bak` created).
+
+### 4.4 Authoring scenarios in natural language (no code needed)
+
+Use the **scenario-author** skill: describe a flow in plain language (any language) in a
+`*.nl.md` spec, and the agent generates the matching `*-generated.spec.ts` using only
+registered logical names. Missing elements are auto-discovered from the live device.
+`npm run gen:scenarios` checks every NL spec has a generated counterpart. CI runs only
+generated `.spec.ts` with **zero LLM calls**.
+
+### 4.5 Authoring page locators in natural language
+
+Use the **locator-author** skill: open the screen on a device, describe the elements in
+plain language, and the agent runs `npm run discover` and generates `locators/<page>.ts`.
+
+```bash
+npm run discover -- --platform android --match "login button"
+npm run discover -- --platform ios --app myapp --device ios-phone
+# or write the page file automatically (plan first, then --write to apply):
+npm run discover -- --platform android --device <dev> --generate --page login
+npm run discover -- --platform android --device <dev> --generate --page login --write
+```
+
+Discovery prints every element's real properties (`resource-id`, `testID`, `text`,
+`content-desc`, `accessibility-id`, `class`, `bounds`, `clickable`) and suggested
+strategies in stability order — no manual property lookup.
+
+With `--generate` the framework writes the `defineLocators` file itself: it filters
+noise (icon glyphs, URLs, dev text), drops resource-ids shared by several elements,
+and merges into the existing page file without overwriting your names (see 4.3).
+
+### 4.6 Organizing scenarios by feature
+
+```
+scenarios/
+└── <app>/
+    ├── login/foo.nl.md
+    ├── login/foo-generated.spec.ts   feature = <app>/login
+    └── e2e/bar.spec.ts               feature = <app>/e2e
+```
+
+The CLI derives `feature` from the folder path. Add `tags` in scenario options.
+
+```bash
+npm run locators                                                 # elements by page
+npm run list                                                     # scenarios by feature
+npm run test:android -- --app myapp --feature myapp/login         # one feature
+npm run test:android -- --app myapp --tag smoke                   # all smoke tests
+npm run test:android -- --app myapp --retry 2 --trace             # retries + step evidence
+```
+
+---
+
+### 4.7 API helper (test data, setup, third-party reporting)
 
 Not everything should be driven through the UI. Use the unified API entrance `t.api`
 to retrieve test data, seed backend state, or push results to a reporting platform:
@@ -264,88 +364,6 @@ npm run api -- --endpoint https://example.com/health --method GET
 
 `npm run doctor` lists configured endpoints. Every `t.api` call is recorded as a report step with its status.
 
-### 4.2b One-command flow: NL only (no element code)
-
-QA writes only natural language:
-
-```bash
-# 1) Open the target screen on the device, then auto-generate its locators:
-E2E_ROOT=../my-app-tests npm run discover -- --platform android --device <dev> --generate --page login
-#    -> shows a plan (added/changed/not-on-screen + impacted scenarios); nothing written yet.
-#    Review it, then add --write to apply:
-E2E_ROOT=../my-app-tests npm run discover -- --platform android --device <dev> --generate --page login --write
-#    -> writes/merges ../my-app-tests/locators/login.ts (keeps a .bak backup).
-
-# 2) Write scenarios/<app>/<feature>/<name>.nl.md (plain language steps).
-
-# 3) Generate deterministic scenarios:
-E2E_ROOT=../my-app-tests npm run gen:scenarios
-#    -> writes <name>-generated.spec.ts ; unresolved steps become // TODO comments.
-
-# 4) Run:
-E2E_ROOT=../my-app-tests npm run test:android -- --app myapp --feature <app>/<feature>
-```
-
-`gen:scenarios --check` verifies NL/generated sync for CI.
-
-#### Regenerating after the page changes
-
-`--generate` is safe to re-run: it diffs the live page against the existing locator file and
-prints a plan before touching anything:
-
-- `added` — new elements found on the page (appended on `--write`)
-- `changed` — same logical name but different strategies; **not auto-overwritten** — QA reviews before/after and edits manually
-- `not on current screen` — existing entries missing from this scan (kept; may be stale or just off-screen)
-- `unchanged` — same strategies
-- `⚠ referenced by scenarios` — changed/removed entries that test scripts use (impact analysis)
-- `ℹ not referenced by any scenario` — cleanup candidates
-
-Run without `--write` to review; re-run with `--write` to apply (backup `.bak` created).
-
-### 4.3 Authoring scenarios in natural language (no code needed)
-
-Use the **scenario-author** skill: describe a flow in plain language (any language) in a
-`*.nl.md` spec, and the agent generates the matching `*-generated.spec.ts` using only
-registered logical names. Missing elements are auto-discovered from the live device.
-`npm run gen:scenarios` checks every NL spec has a generated counterpart. CI runs only
-generated `.spec.ts` with **zero LLM calls**.
-
-### 4.4 Authoring page locators in natural language
-
-Use the **locator-author** skill: open the screen on a device, describe the elements in
-plain language, and the agent runs `npm run discover` and generates `locators/<page>.ts`.
-
-```bash
-npm run discover -- --platform android --match "login button"
-npm run discover -- --platform ios --app myapp --device ios-phone
-```
-
-Discovery prints every element's real properties (`resource-id`, `testID`, `text`,
-`content-desc`, `accessibility-id`, `class`, `bounds`, `clickable`) and suggested
-strategies in stability order — no manual property lookup.
-
-### 4.5 Organizing scenarios by feature
-
-```
-scenarios/
-└── <app>/
-    ├── login/foo.nl.md
-    ├── login/foo-generated.spec.ts   feature = <app>/login
-    └── e2e/bar.spec.ts               feature = <app>/e2e
-```
-
-The CLI derives `feature` from the folder path. Add `tags` in scenario options.
-
-```bash
-npm run locators                                                 # elements by page
-npm run list                                                     # scenarios by feature
-npm run test:android -- --app myapp --feature myapp/login         # one feature
-npm run test:android -- --app myapp --tag smoke                   # all smoke tests
-npm run test:android -- --app myapp --retry 2 --trace             # retries + step evidence
-```
-
----
-
 ## 5. ⚠️ RN iOS deep accessibility-tree issue (verified 2026-12)
 
 ### Conclusion: Appium 4 does **not** fix this problem
@@ -393,15 +411,18 @@ reserved: `maestro`, `detox`, `agentDevice`.
 | `npm run locators` | List registered locators by page |
 | `npm run list` | List scenarios by feature |
 | `npm run discover` | Live UI-tree discovery (`--platform`, `--match`, `--serial`) |
+| `npm run discover -- --generate --page <page> [--write]` | Auto-write page locators (plan first, `--write` to apply) |
 | `npm run api` | Standalone API call (`--endpoint`, `--body`, `--param`, `--method`) |
 | `npm run appium:start` / `appium:install` | Start local Appium 4 / install drivers |
 | `npm run init -- --dir <path> --app <key> --package <id>` | Scaffold an external app test project |
 | `--quiet` / `--verbose` | Control log output |
 | `npm run test:android -- --dry-run` | Preview matching scenarios without running |
 | `npm run test:android -- --filter <text>` | Run scenarios whose name contains `<text>` |
-| `npm run gen:scenarios` | Check NL spec / generated scenario sync |
+| `npm run gen:scenarios [--check]` | Generate scenarios from `*.nl.md` (`--check` verifies sync for CI) |
 | `npm run test:android` / `test:ios` | Run tests (`--app`, `--device`, `--feature`, `--tag`, `--retry N`, `--trace`) |
+| `npm run test:android -- --record [all\|on-failure]` | Record screen video evidence (`--record-chunk`, `--record-time-limit`) |
 | `npm run release:patch\|minor\|major` | Bump version via the release-manager skill |
+| `npm run release:publish` | Create/update the GitHub Release page for the current version |
 
 ### Phone-farm / multi-device execution
 
