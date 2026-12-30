@@ -159,3 +159,13 @@ test('nl-scenario: parses spec and generates DSL from natural language', async (
   assert.match(code, /t\.see\('welcomeText'\)/);
   assert.match(code, /beforeEach: async \(t\) => t\.resetApp\(\)/);
 });
+
+test('frameworkSpecifier: #framework inside root, relative outside', async () => {
+  const { frameworkSpecifier } = await import('../src/config.ts');
+  const root = process.cwd();
+  assert.equal(frameworkSpecifier(`${root}/scenarios/app/x.spec.ts`, 'scenario.ts'), '#framework/scenario.ts');
+  assert.equal(frameworkSpecifier(`${root}/src/locators.ts`, 'locators.ts'), '#framework/locators.ts');
+  const outside = frameworkSpecifier('/tmp/other/locators/login.ts', 'locators.ts');
+  assert.ok(outside.startsWith('.'), `outside should be relative, got ${outside}`);
+  assert.ok(outside.endsWith('src/locators.ts'), `outside should end with src/locators.ts, got ${outside}`);
+});

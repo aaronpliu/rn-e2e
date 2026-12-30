@@ -81,17 +81,18 @@ writeIfMissing('config/api.json', JSON.stringify({
   endpoints: {},
 }, null, 2) + '\n');
 
-// Relative import paths to the framework modules (portable across machines)
-const toSpec = (fromFile, targetFile) => {
+// Import specifier: `#framework/...` inside the framework root, else a relative path
+const toSpec = (fromFile, targetName) => {
   let fromDir = dirname(fromFile);
   try { fromDir = realpathSync(fromDir); } catch { /* ignore */ }
-  let r = relative(fromDir, targetFile).replace(/\\/g, '/');
+  let root = frameworkRoot;
+  try { root = realpathSync(frameworkRoot); } catch { /* ignore */ }
+  if (fromDir === root || fromDir.startsWith(root + '/')) return `#framework/${targetName}`;
+  let r = relative(fromDir, resolve(frameworkSrc, targetName)).replace(/\\/g, '/');
   return r.startsWith('.') ? r : './' + r;
 };
-const locatorFile = resolve(dir, 'locators', 'login.ts');
-const scenarioFile = resolve(dir, 'scenarios', appKey, 'smoke.spec.ts');
-const locatorImport = toSpec(locatorFile, resolve(frameworkSrc, 'locators.ts'));
-const scenarioImport = toSpec(scenarioFile, resolve(frameworkSrc, 'scenario.ts'));
+const locatorImport = toSpec(resolve(dir, 'locators', 'login.ts'), 'locators.ts');
+const scenarioImport = toSpec(resolve(dir, 'scenarios', appKey, 'smoke.spec.ts'), 'scenario.ts');
 
 writeIfMissing('locators/login.ts', `/**
  * Login page locators. Add one file per page; all files in locators/ are auto-loaded.

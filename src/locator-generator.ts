@@ -12,12 +12,11 @@
  *  - Prefer meaningful names (from testID, resource-id suffix, or label).
  *  - Filter icon glyphs, URLs, very long marketing copy, and dev-debug text.
  */
-import { existsSync, realpathSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import type { Locator, Strategy } from './locators.ts';
 import type { DiscoveredElement } from './discovery.ts';
-import { projectRoot } from './config.ts';
+import { frameworkSpecifier, projectRoot } from './config.ts';
 
 /** Elements that are framework/system chrome and should never become locators. */
 const IGNORED_CLASSES = new Set([
@@ -159,16 +158,6 @@ export function buildLocators(elements: DiscoveredElement[]): Record<string, Loc
 }
 
 /** Compute a relative import specifier from a file to the framework's locators.ts. */
-export function frameworkImportPath(fromFile: string, target = 'locators.ts'): string {
-  const frameworkFile = resolve(dirname(fileURLToPath(import.meta.url)), target);
-  // Canonicalize both paths so symlinks (e.g. /tmp -> /private/tmp) don't break the relative path
-  let fromDir = dirname(fromFile);
-  try { fromDir = realpathSync(fromDir); } catch { /* dir may not exist yet */ }
-  let rel = relative(fromDir, frameworkFile).replace(/\\/g, '/');
-  if (!rel.startsWith('.')) rel = './' + rel;
-  return rel;
-}
-
 /** Serialize a Locator map to a `defineLocators` TypeScript module. */
 export function renderLocatorFile(
   pageName: string,
@@ -176,9 +165,7 @@ export function renderLocatorFile(
   outFile?: string,
 ): string {
   // Relative path by default (portable); absolute only when the output file is unknown.
-  const spec = outFile
-    ? frameworkImportPath(outFile)
-    : resolve(dirname(fileURLToPath(import.meta.url)), 'locators.ts');
+  const spec = outFile ? frameworkSpecifier(outFile, 'locators.ts') : '#framework/locators.ts';
   const body = JSON.stringify(locators, null, 2);
   return `/**
  * Auto-generated page locators (${pageName}) — review/rename as needed.

@@ -7,9 +7,32 @@
  *   E2E_ROOT=/path/to/my-app-tests npm run test:android -- --app myapp
  * E2E_ROOT defaults to process.cwd().
  */
-import { readFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, existsSync, realpathSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { AppConfig, DeviceConfig } from './types.ts';
+
+/** Framework root (the rn-e2e package directory containing src/). */
+const FRAMEWORK_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+function canonical(path: string): string {
+  try { return realpathSync(path); } catch { return path; }
+}
+
+/**
+ * Import specifier for a framework module (`src/<target>`), chosen by location:
+ *  - generated file inside the framework root → `#framework/<target>` subpath import
+ *  - generated file outside the framework root → relative `../..` path
+ */
+export function frameworkSpecifier(fromFile: string, target: string): string {
+  const fromDir = canonical(dirname(fromFile));
+  const frameworkRoot = canonical(FRAMEWORK_ROOT);
+  const inside = fromDir === frameworkRoot || fromDir.startsWith(frameworkRoot + '/');
+  if (inside) return `#framework/${target}`;
+  let rel = relative(fromDir, resolve(frameworkRoot, 'src', target)).replace(/\\/g, '/');
+  if (!rel.startsWith('.')) rel = './' + rel;
+  return rel;
+}
 
 /** Root of the active test project (config/, locators/, scenarios/, apps/, artifacts/) */
 export function projectRoot(): string {

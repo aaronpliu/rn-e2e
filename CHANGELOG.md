@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Generated locator/scenario imports follow one rule: `#framework/<file>` when the generated file is inside the framework root, otherwise a relative `../..` path (canonicalized for symlinks).
+
+### Changed
 - Generated locator files (`discover --generate`), `npm run init` scaffolds, and `gen:scenarios` now use **relative** import paths (canonicalized via realpath so symlinks like /tmp work) instead of absolute framework paths.
 
 ### Added
