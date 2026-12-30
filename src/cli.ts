@@ -10,7 +10,7 @@ import { hasProject, loadApps, loadDevices, projectRoot, requireProject } from '
 import { applyFeatureToLastRegistered, getScenarios, runScenario } from './scenario.ts';
 import { createEngine, engines } from './engines/Engine.ts';
 import { writeHtml, writeJson, writeJUnit, writeTimeline } from './report.ts';
-import type { ScenarioResult } from './types.ts';
+import type { RecordedAction, ScenarioResult } from './types.ts';
 
 // Load config lazily so `doctor` works even before the user registers an app.
 let apps: ReturnType<typeof loadApps> = {};
@@ -210,10 +210,8 @@ async function main(): Promise<void> {
         process.exitCode = 3;
         return;
       }
+      // Start the recording once (the engine delegates to the same plugin client)
       await engine.startActionRecording!();
-
-      const { startRecording: startPluginRecording } = await import('./recorder.ts');
-      await startPluginRecording(client);
 
       const server = new RecordServer({
         client,
@@ -226,16 +224,27 @@ async function main(): Promise<void> {
 
       // Wait until the UI asks to stop (or the user interrupts)
       await new Promise<void>((resolve) => {
+        const finish = () => { stopped = true; clearInterval(timer); resolve(); };
         const timer = setInterval(() => { if (stopped) { clearInterval(timer); resolve(); } }, 300);
-        process.on('SIGINT', () => { stopped = true; clearInterval(timer); resolve(); });
+        process.on('SIGINT', finish);
+        process.on('SIGTERM', finish);
       });
       await server.close();
 
-      const steps = await engine.stopActionRecording!();
+      // Stop the plugin recording — this is what returns the captured steps
+      let steps: RecordedAction[] = [];
+      try {
+        steps = await engine.stopActionRecording!();
+      } catch (error) {
+        console.error('Could not read the recording:', error instanceof Error ? error.message : String(error));
+      }
       const { convertRecording, renderNlMarkdown } = await import('./recorder-steps.ts');
       const conversion = convertRecording(steps);
       if (conversion.steps.length === 0) {
         console.error('No actions were recorded — nothing to generate.');
+        console.error('  Did you tap an element in the recorder page before stopping?');
+        console.error('  The recorder page is at the URL printed above; tap the green boxes.');
+        console.error('  You can also check the plugin page: http://' + (process.env.APPIUM_HOST ?? '127.0.0.1') + ':' + (process.env.APPIUM_PORT ?? 4723) + '/recorder/');
         process.exitCode = 1;
         return;
       }
