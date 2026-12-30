@@ -435,6 +435,7 @@ Phone-farm requirements:
 - Preflight checks `adb devices` state before starting; pass `--skip-unavailable` to quarantine
   offline/unauthorized devices instead of failing the run.
 - `--retry-on infra|all` (default `infra`) retries only setup/device errors, not assertion failures.
+- `--record [all|on-failure]` (optional, off by default) records a screen video per scenario; `on-failure` keeps videos only for failed scenarios; `--record-time-limit <sec>` caps length (default 180; Android adb screenrecord max ~3 min). Videos are saved to `artifacts/<app>/<runId>/<device>/<scenario>.mp4`, linked from `report.html`; `timeline.json` stores per-step offsets relative to the video start for replay/jump-to-step. iOS recording needs `ffmpeg` on the macOS host.
 - `--timeout <ms>` bounds each scenario attempt so a hung test releases its phone slot.
 - Remote hub: set `APPIUM_URL=https://hub.example.com/wd/hub` (optional `APPIUM_USER`/`APPIUM_KEY`).
 - `--shards N` picks N devices of the requested `--platform` (default android).
