@@ -10,7 +10,7 @@
  *
  * Requires an Engine with optional `startVideo`/`stopVideo` methods.
  */
-import { existsSync, mkdirSync, writeFileSync, statSync, readFileSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, statSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import type { Engine, StepResult, VideoChunkInfo } from './types.ts';
@@ -162,8 +162,10 @@ export function mergeChunksWithFfmpeg(chunkPaths: string[], outPath: string, bin
     const r = spawnSync(bin, ['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy', outPath], {
       stdio: 'ignore',
     });
+    try { rmSync(listPath, { force: true }); } catch { /* ignore */ }
     if (r.status === 0 && existsSync(outPath) && statSync(outPath).size > 0) return outPath;
   } catch {
+    try { rmSync(listPath, { force: true }); } catch { /* ignore */ }
     // fall through — caller keeps chunk playlist
   }
   return undefined;
