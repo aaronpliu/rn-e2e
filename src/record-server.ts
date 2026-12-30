@@ -143,6 +143,7 @@ function renderPage(elements: RecordElement[], status: string): string {
   #stop { background: #d33; color: #fff; }
   #refresh { background: #3a3a3c; color: #eee; }
   #status { font-size: .85rem; opacity: .8; }
+  #hint { font-size: .85rem; color: #7fe0a0; margin-left: auto; }
   #stage { position: relative; display: inline-block; margin: 1rem; }
   #shot { display: block; max-width: 100%; }
   .el { position: absolute; border: 2px solid rgba(80,200,120,.85); background: rgba(80,200,120,.18); border-radius: 3px; cursor: pointer; }
@@ -156,6 +157,7 @@ function renderPage(elements: RecordElement[], status: string): string {
   <button id="refresh">Refresh screen</button>
   <button id="stop">Stop &amp; generate</button>
   <span id="status">${escapeHtml(status)}</span>
+  <span id="hint">Tap a green box to perform an action →</span>
 </header>
 <div id="stage">
   <img id="shot" alt="device screen">
@@ -191,22 +193,20 @@ document.querySelectorAll('.el').forEach(el => {
     const editable = el.dataset.editable === 'true';
     const status = document.getElementById('status');
     try {
-      const $el = await fetch('/element', {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ strategy, selector: sel })
-      }).then(r => r.json());
-      if (!okOf($el)) throw new Error($el.error || 'element not found');
+      const action = editable ? '/type' : '/tap';
+      const body = { strategy, selector: sel };
       if (editable) {
         const text = prompt('Text for ' + id + ' (' + sel + '):');
         if (text === null) return;
-        await fetch('/type', { method:'POST', headers:{'Content-Type':'application/json'},
-          body: JSON.stringify({ strategy, selector: sel, text }) });
-        status.textContent = 'Typed into ' + id;
-      } else {
-        await fetch('/tap', { method:'POST', headers:{'Content-Type':'application/json'},
-          body: JSON.stringify({ strategy, selector: sel }) });
-        status.textContent = 'Tapped ' + id;
+        body.text = text;
       }
+      const res = await fetch(action, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify(body)
+      }).then(r => r.json());
+      if (!okOf(res)) throw new Error(res.error || 'action failed');
+      status.textContent = (editable ? 'Typed into ' : 'Tapped ') + id;
+      // Refresh the screen and element list after the action
       setTimeout(() => location.reload(), 700);
     } catch (e) {
       status.textContent = 'Error: ' + e.message;
