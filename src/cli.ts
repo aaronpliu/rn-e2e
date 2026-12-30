@@ -139,6 +139,18 @@ async function main(): Promise<void> {
     const shown = query ? matchElements(elements, query) : elements;
     console.log(`Discovered ${elements.length} elements${query ? `, ${shown.length} match "${query}"` : ''}:\n`);
     console.log(formatElements(shown));
+
+    // --generate: write/merge a defineLocators file for the current page
+    if (process.argv.includes('--generate')) {
+      const page = arg('page') ?? 'page';
+      const { buildLocators, writeLocatorFile } = await import('./locator-generator.ts');
+      const candidates = buildLocators(query ? shown : elements);
+      const result = await writeLocatorFile(page, candidates);
+      console.log(`\nGenerated locators for page "${page}": ${result.path}`);
+      console.log(`  added ${result.added.length} new element(s), total ${result.total}`);
+      if (result.added.length > 0) console.log(`  new names: ${result.added.join(', ')}`);
+      console.log('  Review aliases/names as needed; run `npm run locators` to verify.');
+    }
     return;
   }
 

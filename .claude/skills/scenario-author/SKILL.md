@@ -108,9 +108,11 @@ scenarios/<app>/<feature>/login.nl.md               ← human-maintained, plain 
 scenarios/<app>/<feature>/login-generated.spec.ts  ← generated from it, committed, run by CI
 ```
 
-When asked to `npm run gen:scenarios` (or "sync the NL specs"), read every `*.nl.md`
-and regenerate its matching `*.spec.ts`, following the same rules above. The NL spec
-is the source of truth; the `.spec.ts` is a build artifact that CI runs with zero LLM calls.
+`npm run gen:scenarios` **deterministically generates** the matching `*-generated.spec.ts`
+from each `*.nl.md` (no LLM): it splits compound steps, maps verbs (tap/see/type/scroll/
+wait/reset) and matches elements via locator `aliases`/`description`. Unmatched steps are
+emitted as `// TODO` comments. `--check` verifies sync (CI). If a step is unmapped, refine
+the locator aliases (see locator-author) or edit the generated file manually.
 
 ## Notes
 

@@ -32,14 +32,20 @@ Turn a QA's plain-language description of a screen into a page locator file —
 
 1. **Ask QA to open the target screen** on a connected real device / emulator (or a
    simulator on macOS for iOS). The screen must be visible in the foreground.
-2. **Discover elements** from the live app:
+2. **Discover + auto-generate locators** from the live app:
 
    ```bash
-   npm run discover -- --platform android                 # all elements on the screen
-   npm run discover -- --platform ios --app <key> --device ios-phone
-   # filter by the QA's words:
+   # one-shot: scan the current screen and write/merge locators/<page>.ts
+   npm run discover -- --platform android --generate --page settings
+   npm run discover -- --platform ios --app <key> --device ios-phone --generate --page settings
+   # inspect only (no write):
    npm run discover -- --platform android --match "settings button"
    ```
+
+   `--generate` writes a ready-to-use `defineLocators` file (existing names are kept,
+   new elements appended; ambiguous shared resource-ids are dropped in favour of
+   content-desc; icon glyphs/URLs/debug text are filtered). QA then only reviews/renames
+   aliases — no manual property lookup or JSON/TS authoring needed.
 
    This prints every element's real properties and suggested strategies.
 

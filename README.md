@@ -264,6 +264,27 @@ npm run api -- --endpoint https://example.com/health --method GET
 
 `npm run doctor` lists configured endpoints. Every `t.api` call is recorded as a report step with its status.
 
+### 4.2b One-command flow: NL only (no element code)
+
+QA writes only natural language:
+
+```bash
+# 1) Open the target screen on the device, then auto-generate its locators:
+E2E_ROOT=../my-app-tests npm run discover -- --platform android --device <dev> --generate --page login
+#    -> writes ../my-app-tests/locators/login.ts (defineLocators). Review/rename aliases if needed.
+
+# 2) Write scenarios/<app>/<feature>/<name>.nl.md (plain language steps).
+
+# 3) Generate deterministic scenarios:
+E2E_ROOT=../my-app-tests npm run gen:scenarios
+#    -> writes <name>-generated.spec.ts ; unresolved steps become // TODO comments.
+
+# 4) Run:
+E2E_ROOT=../my-app-tests npm run test:android -- --app myapp --feature <app>/<feature>
+```
+
+`gen:scenarios --check` verifies NL/generated sync for CI.
+
 ### 4.3 Authoring scenarios in natural language (no code needed)
 
 Use the **scenario-author** skill: describe a flow in plain language (any language) in a

@@ -121,3 +121,41 @@ test('API: resolveSecret requires env var and registers secret', () => {
     delete process.env.TEST_SECRET_VAL;
   }
 });
+
+test('locator-generator: builds clean locators and drops ambiguous resource ids', async () => {
+  const { buildLocators } = await import('../src/locator-generator.ts');
+  const elements = [
+    { platform: 'android' as const, className: 'android.widget.EditText', text: '请输入账号', contentDesc: '账号输入框', resourceId: 'login-textinput-1', accessibilityId: '', bounds: '', clickable: true, enabled: true,
+      strategies: [{ kind: 'resourceId' as const, value: 'login-textinput-1' }, { kind: 'accessibilityLabel' as const, value: '账号输入框' }] },
+    { platform: 'android' as const, className: 'android.widget.Button', text: '', contentDesc: '学生', resourceId: 'login-pressable-3', accessibilityId: '', bounds: '', clickable: true, enabled: true,
+      strategies: [{ kind: 'resourceId' as const, value: 'login-pressable-3' }, { kind: 'accessibilityLabel' as const, value: '学生' }] },
+    { platform: 'android' as const, className: 'android.widget.Button', text: '', contentDesc: '教师', resourceId: 'login-pressable-3', accessibilityId: '', bounds: '', clickable: true, enabled: true,
+      strategies: [{ kind: 'resourceId' as const, value: 'login-pressable-3' }, { kind: 'accessibilityLabel' as const, value: '教师' }] },
+  ];
+  const locs = buildLocators(elements);
+  const values = Object.values(locs);
+  assert.ok(values.length >= 2);
+  // Ambiguous resourceId must not appear in any strategies
+  for (const loc of values) {
+    assert.ok(!loc.strategies.some((s) => s.kind === 'resourceId' && s.value === 'login-pressable-3'));
+  }
+});
+
+test('nl-scenario: parses spec and generates DSL from natural language', async () => {
+  const { parseNlSpec, generateScenarioCode } = await import('../src/nl-scenario.ts');
+  const md = `# Login flow\n\nApp: demo\nTags: smoke, login\n\n## Steps\n\n1. Tap the Login button.\n2. Verify the Home page greeting is visible.\n`;
+  const spec = parseNlSpec(md, 'fallback');
+  assert.equal(spec.name, 'Login flow');
+  assert.equal(spec.app, 'demo');
+  assert.deepEqual(spec.tags, ['smoke', 'login']);
+  assert.equal(spec.steps.length, 2);
+  const locators = {
+    loginButton: { description: 'Login button', aliases: ['login button', 'login'], strategies: [{ kind: 'text' as const, value: 'Login' }] },
+    welcomeText: { description: 'Home page greeting', aliases: ['home page greeting', 'greeting'], strategies: [{ kind: 'text' as const, value: 'Welcome' }] },
+  };
+  const { code, unresolved } = generateScenarioCode(spec, locators);
+  assert.equal(unresolved.length, 0);
+  assert.match(code, /t\.tap\('loginButton'\)/);
+  assert.match(code, /t\.see\('welcomeText'\)/);
+  assert.match(code, /beforeEach: async \(t\) => t\.resetApp\(\)/);
+});

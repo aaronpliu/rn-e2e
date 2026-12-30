@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `discover --generate --page <page>`: scans the live page and writes/merges a `defineLocators` file automatically (filters noise, drops ambiguous resource-ids, prefers content-desc).
+- Deterministic NL→scenario generator (`npm run gen:scenarios`): `*.nl.md` steps → `*-generated.spec.ts` via locator alias matching, no LLM; `--check` verifies sync; unmatched steps become TODO comments.
+
 ### Changed
 - License updated from MIT to modified MIT with a "No Claude" restriction (Software may not be used with Anthropic Claude AI models/tools). Not standard OSI-approved MIT.
 
