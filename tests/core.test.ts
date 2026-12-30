@@ -192,3 +192,57 @@ test('locator diff: classifies added/changed/unchanged/removed and impact', asyn
   const refs = referencedNames("await t.tap('b'); await t.see('a'); await t.waitUntil('d');");
   assert.deepEqual([...refs].sort(), ['a', 'b', 'd']);
 });
+
+test('timeline: writeTimeline outputs relative video path and steps', async () => {
+  const { writeTimeline } = await import('../src/report.ts');
+  const dir = mkdtempSync(resolve(tmpdir(), 'rn-e2e-tl-'));
+  try {
+    const results = [{
+      name: 'Demo', device: 'dev1', engine: 'appium', status: 'passed' as const, durationMs: 100,
+      video: resolve(dir, 'dev1', 'Demo.mp4'),
+      timeline: [{ name: 'Tap A', status: 'passed' as const, startMs: 0, endMs: 50, durationMs: 50 }],
+      steps: [{ name: 'Tap A', status: 'passed' as const, durationMs: 50, videoStartMs: 0, videoEndMs: 50 }],
+    }];
+    const path = writeTimeline(results, dir)!;
+    const data = JSON.parse(readFileSync(path, 'utf-8'));
+    assert.equal(data.scenarios.length, 1);
+    assert.equal(data.scenarios[0].video, 'dev1/Demo.mp4');
+    assert.equal(data.scenarios[0].timeline[0].name, 'Tap A');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('scenario recording: starts/stops video and records step offsets (fake engine)', async () => {
+  const { runScenario, scenario } = await import('../src/scenario.ts');
+  const dir = mkdtempSync(resolve(tmpdir(), 'rn-e2e-video-'));
+  try {
+    const calls: string[] = [];
+    const fakeEngine = {
+      name: 'fake',
+      start: async () => {}, stop: async () => {},
+      openApp: async () => {}, restartApp: async () => {}, tap: async () => { calls.push('tap'); },
+      longPress: async () => {}, type: async () => {}, clear: async () => {},
+      scrollUntilVisible: async () => {}, swipe: async () => {}, isVisible: async () => true,
+      getText: async () => '', back: async () => {}, resetApp: async () => {},
+      dismissKeyboard: async () => {}, openDeepLink: async () => {},
+      screenshot: async (p: string) => p,
+      startVideo: async () => { calls.push('startVideo'); },
+      stopVideo: async (p: string) => { calls.push('stopVideo'); return p; },
+    };
+    let saved: string | undefined;
+    const steps = await runScenario(
+      { name: 'Rec Demo', fn: async (t) => { await t.tap('studentRoleButton'); } },
+      fakeEngine as never,
+      dir,
+      { record: true, onVideoSaved: (p) => { saved = p; } },
+    );
+    assert.deepEqual(calls, ['startVideo', 'tap', 'stopVideo']);
+    assert.ok(saved && saved.endsWith('.mp4'));
+    assert.equal(steps.length, 1);
+    assert.equal(typeof steps[0].videoStartMs, 'number');
+    assert.equal(typeof steps[0].videoEndMs, 'number');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

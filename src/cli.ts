@@ -9,7 +9,7 @@ import { relative, resolve, sep } from 'node:path';
 import { hasProject, loadApps, loadDevices, projectRoot, requireProject } from './config.ts';
 import { applyFeatureToLastRegistered, getScenarios, runScenario } from './scenario.ts';
 import { createEngine, engines } from './engines/Engine.ts';
-import { writeHtml, writeJson, writeJUnit } from './report.ts';
+import { writeHtml, writeJson, writeJUnit, writeTimeline } from './report.ts';
 import type { ScenarioResult } from './types.ts';
 
 // Load config lazily so `doctor` works even before the user registers an app.
@@ -252,6 +252,15 @@ async function main(): Promise<void> {
   const retryOn = (arg('retry-on', 'infra') ?? 'infra') as 'infra' | 'all';
   const scenarioTimeoutMs = Number(arg('timeout', '0') ?? 0);
   const trace = process.argv.includes('--trace');
+  // --record [all|on-failure] (default off). --record without value => all
+  const recordFlagIdx = process.argv.indexOf('--record');
+  let recordMode: 'all' | 'on-failure' | 'off' = 'off';
+  if (recordFlagIdx >= 0) {
+    const next = process.argv[recordFlagIdx + 1];
+    recordMode = next === 'on-failure' ? 'on-failure' : 'all';
+  }
+  const record = recordMode !== 'off';
+  const recordTimeLimit = Math.max(5, Number(arg('record-time-limit', '180') ?? 180));
   const noReset = !process.argv.includes('--reset');
   const dryRun = process.argv.includes('--dry-run');
   const skipUnavailable = process.argv.includes('--skip-unavailable');
@@ -409,11 +418,18 @@ async function main(): Promise<void> {
         const suffix = attempt > 0 ? ` (retry ${attempt}/${retry})` : '';
         console.log(`\n▶ ${def.feature ? `[${def.feature}] ` : ''}${def.name} [${app.name} / ${engine.name} / ${device.name}]${suffix}`);
         let timedOut = false;
+        let videoPath: string | undefined;
         try {
           const steps = await withTimeout(
             (async () => {
               await engine.start({ device, app, noReset });
-              return runScenario(def, engine, deviceArtifactDir, { throwOnError: false, trace });
+              return runScenario(def, engine, deviceArtifactDir, {
+                throwOnError: false,
+                trace,
+                record,
+                recordTimeLimitSec: recordTimeLimit,
+                onVideoSaved: (p) => { videoPath = p; },
+              });
             })(),
             scenarioTimeoutMs,
             `Scenario "${def.name}"`,
@@ -422,10 +438,18 @@ async function main(): Promise<void> {
           const failedStep = steps.find((s) => s.status === 'failed');
           // A mid-scenario session death / device disconnect is an infra failure, not an assertion failure
           if (failedStep?.error && isInfraError(failedStep.error)) isInfraFailure = true;
+          const timeline = steps
+            .filter((st) => st.videoStartMs !== undefined)
+            .map((st) => ({
+              name: st.name, status: st.status,
+              startMs: st.videoStartMs ?? 0, endMs: st.videoEndMs ?? st.videoStartMs ?? 0,
+              durationMs: st.durationMs,
+            }));
           lastResult = {
             name: def.name, device: device.name, engine: engine.name,
             status: failedStep ? 'failed' : 'passed', durationMs: Date.now() - start,
             steps, attempts, feature: def.feature,
+            ...(videoPath ? { video: videoPath, timeline } : {}),
           };
           if (failedStep) console.error(`  ❌ Failed at "${failedStep.name}": ${failedStep.error}`);
           else console.log(`  ✅ Passed (${steps.length} steps)`);
@@ -452,6 +476,11 @@ async function main(): Promise<void> {
         const shouldRetry = retryOn === 'all' || (retryOn === 'infra' && isInfraFailure);
         if (!shouldRetry || attempt === retry) break;
       }
+      if (lastResult && recordMode === 'on-failure' && lastResult.status === 'passed' && lastResult.video) {
+        try { (await import('node:fs')).rmSync(lastResult.video, { force: true }); } catch { /* ignore */ }
+        delete lastResult.video;
+        delete lastResult.timeline;
+      }
       if (lastResult) out.push(lastResult);
     }
     return out;
@@ -474,9 +503,10 @@ async function main(): Promise<void> {
   const junit = writeJUnit(results, artifactDir);
   const html = writeHtml(results, artifactDir);
   const json = writeJson(results, artifactDir);
+  const timeline = writeTimeline(results, artifactDir);
   const failed = results.filter((r) => r.status === 'failed').length;
   console.log(`\nRun ID: ${runId}`);
-  console.log(`Reports: ${junit}\n         ${html}\n         ${json}`);
+  console.log(`Reports: ${junit}\n         ${html}\n         ${json}${timeline ? `\n         ${timeline}` : ''}`);
   console.log(`\nTotal: ${results.length} scenarios, ${failed} failed`);
   await runAfterAll({
     ...hookBase,

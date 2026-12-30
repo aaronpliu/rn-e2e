@@ -57,9 +57,13 @@ export function writeHtml(results: ScenarioResult[], outDir: string): string {
             `</li>`,
         )
         .join('');
+      const video = r.video
+        ? `<p><a href="${escapeHtml(relative(outDir, r.video))}">🎥 Watch recording</a>` +
+          (r.timeline?.length ? ` <small>(${r.timeline.length} steps)</small>` : '') + `</p>`
+        : '';
       return `<section><h3 style="color:${color}">${r.status === 'passed' ? '✅' : '❌'} ${escapeHtml(r.name)}</h3>` +
         `<p><small>Engine: ${escapeHtml(r.engine)} · Device: ${escapeHtml(r.device)} · ` +
-        `${(r.durationMs / 1000).toFixed(1)}s</small></p><ul>${steps}</ul></section>`;
+        `${(r.durationMs / 1000).toFixed(1)}s</small></p>${video}<ul>${steps}</ul></section>`;
     })
     .join('');
 
@@ -71,6 +75,23 @@ ul{line-height:1.8}section{border-bottom:1px solid #eee;padding:1rem 0}</style><
 <p>Passed ${passed} / ${results.length}</p>${rows || '<p>No scenarios to run</p>'}</body></html>`;
   const path = `${outDir}/report.html`;
   writeFileSync(path, html);
+  return path;
+}
+
+/** Per-scenario step timeline relative to the video start (for replay/jump-to-step). */
+export function writeTimeline(results: ScenarioResult[], outDir: string): string | undefined {
+  const entries = results
+    .filter((r) => r.video || r.timeline?.length)
+    .map((r) => ({
+      scenario: r.name,
+      device: r.device,
+      video: r.video ? relative(outDir, r.video) : undefined,
+      timeline: r.timeline ?? [],
+    }));
+  if (entries.length === 0) return undefined;
+  mkdirSync(outDir, { recursive: true });
+  const path = `${outDir}/timeline.json`;
+  writeFileSync(path, JSON.stringify({ generatedAt: new Date().toISOString(), scenarios: entries }, null, 2));
   return path;
 }
 

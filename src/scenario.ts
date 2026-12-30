@@ -146,24 +146,55 @@ export function applyFeatureToLastRegistered(beforeCount: number, feature: strin
  * By default a failed step throws after recording it; pass `throwOnError: false` to
  * receive the full partial step list (used by the CLI for accurate reporting).
  */
+export interface RunScenarioOptions {
+  throwOnError?: boolean;
+  trace?: boolean;
+  /** Record a screen video for this scenario (optional, off by default) */
+  record?: boolean;
+  /** Max recording length in seconds (default 180 for Android adb screenrecord) */
+  recordTimeLimitSec?: number;
+  /** Optional callback fired once recording is ready with the video start epoch */
+  onVideoStart?: (startedAt: number) => void;
+  /** Optional callback fired after the video file is saved */
+  onVideoSaved?: (path: string) => void;
+}
+
 export async function runScenario(
   def: ScenarioDefinition,
   engine: Engine,
   artifactDir: string,
-  options: { throwOnError?: boolean; trace?: boolean } = {},
+  options: RunScenarioOptions = {},
 ): Promise<StepResult[]> {
   const throwOnError = options.throwOnError ?? true;
   const trace = options.trace ?? false;
+  const recordVideo = options.record ?? false;
   const steps: StepResult[] = [];
   let stepIndex = 0;
+
+  // Start screen recording (optional). Failures must not fail the scenario.
+  let videoStartedAt = 0;
+  let videoStarted = false;
+  if (recordVideo && engine.startVideo) {
+    try {
+      await engine.startVideo({ timeLimitSec: options.recordTimeLimitSec });
+      videoStartedAt = Date.now();
+      videoStarted = true;
+      options.onVideoStart?.(videoStartedAt);
+    } catch {
+      videoStarted = false;
+    }
+  }
+  const videoOffset = (): number | undefined => (videoStarted ? Date.now() - videoStartedAt : undefined);
 
   const record = async (
     name: string,
     action: () => Promise<void>,
   ): Promise<void> => {
     const start = Date.now();
+    const vStart = videoOffset();
     try {
       await action();
+      const vEnd = videoOffset();
       let screenshot: string | undefined;
       if (trace) {
         const shot = `${artifactDir}/${def.name.replace(/\s+/g, '-')}-${stepIndex}-ok.png`;
@@ -177,6 +208,8 @@ export async function runScenario(
         name,
         status: 'passed',
         durationMs: Date.now() - start,
+        videoStartMs: vStart,
+        videoEndMs: vEnd,
         screenshot,
       });
     } catch (error) {
@@ -191,6 +224,8 @@ export async function runScenario(
         name,
         status: 'failed',
         durationMs: Date.now() - start,
+        videoStartMs: vStart,
+        videoEndMs: videoOffset(),
         error: error instanceof Error ? error.message : String(error),
         screenshot,
       });
@@ -290,6 +325,16 @@ export async function runScenario(
         await def.afterEach(t);
       } catch {
         // Teardown failure must not hide the scenario result
+      }
+    }
+    // Stop recording before returning (also on failure)
+    if (videoStarted && engine.stopVideo) {
+      const videoPath = `${artifactDir}/${def.name.replace(/\s+/g, '-')}.mp4`;
+      try {
+        await engine.stopVideo(videoPath);
+        options.onVideoSaved?.(videoPath);
+      } catch {
+        // Recording save failure must not hide scenario result
       }
     }
   }

@@ -45,4 +45,8 @@ export class VisionEngine implements Engine {
   async screenshot(_path: string): Promise<string> {
     return '';
   }
+  async startVideo(): Promise<void> {}
+  async stopVideo(path: string): Promise<string> {
+    return path;
+  }
 }

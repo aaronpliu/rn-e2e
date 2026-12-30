@@ -236,4 +236,15 @@ export class AppiumEngine implements Engine {
     await this.browser.saveScreenshot(path);
     return path;
   }
+
+  async startVideo(options: { timeLimitSec?: number } = {}): Promise<void> {
+    // Appium protocol command; Android uses adb screenrecord, iOS uses the XCUITest recorder
+    const opts: Record<string, unknown> = { timeLimit: options.timeLimitSec ?? 180 };
+    await this.browser.startRecordingScreen(opts);
+  }
+
+  async stopVideo(path: string): Promise<string> {
+    await this.browser.saveRecordingScreen(path);
+    return path;
+  }
 }

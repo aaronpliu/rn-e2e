@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Optional video recording: `--record [all|on-failure]` (off by default) using Appium screen recording; `--record-time-limit`; per-scenario `.mp4` artifacts, HTML video links, `timeline.json` with step offsets relative to recording start (for replay/jump-to-step). New `Engine` optional methods `startVideo`/`stopVideo`; `StepResult` gains `videoStartMs`/`videoEndMs`; `ScenarioResult` gains `video`/`timeline`.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added

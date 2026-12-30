@@ -131,6 +131,11 @@ export interface Engine {
 
   /** Save a screenshot to the given path and return the path */
   screenshot(path: string): Promise<string>;
+
+  /** Optional: start screen recording of this device session */
+  startVideo?(options?: { timeLimitSec?: number }): Promise<void>;
+  /** Optional: stop screen recording and save the video to the given path */
+  stopVideo?(path: string): Promise<string>;
 }
 
 /** Result of a single step, used in reports */
@@ -138,6 +143,9 @@ export interface StepResult {
   name: string;
   status: 'passed' | 'failed';
   durationMs: number;
+  /** Start/end time relative to the video recording start (ms), when video is recorded */
+  videoStartMs?: number;
+  videoEndMs?: number;
   error?: string;
   screenshot?: string;
 }
@@ -154,4 +162,8 @@ export interface ScenarioResult {
   attempts?: number;
   /** Feature folder (used as JUnit classname) */
   feature?: string;
+  /** Screen recording video of the scenario (path), when --record is enabled */
+  video?: string;
+  /** Timeline of steps relative to video start (ms) for replay/jump-to-step */
+  timeline?: Array<{ name: string; status: 'passed' | 'failed'; startMs: number; endMs: number; durationMs: number }>;
 }
