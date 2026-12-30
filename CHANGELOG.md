@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- License updated from MIT to modified MIT with a "No Claude" restriction (Software may not be used with Anthropic Claude AI models/tools). Not standard OSI-approved MIT.
+
 ## [0.2.2] - 2026-12-30
 
 ### Changed

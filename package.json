@@ -38,5 +38,6 @@
   },
   "imports": {
     "#framework/*": "./src/*"
-  }
+  },
+  "license": "SEE LICENSE IN LICENSE"
 }

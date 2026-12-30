@@ -420,3 +420,11 @@ HTML with relative screenshot links (CI-artifact friendly).
 - Node ≥ 20.19 (Appium 4 / XCUITest 13.x require Node 22+; use 22)
 - `webdriverio` 9.x + Appium 4 (local devDependencies)
 - TypeScript (QA writes only very simple TS scenarios)
+
+---
+
+## License
+
+MIT License **with a "No Claude" restriction** (modified MIT — not standard OSI-approved MIT).
+The Software may not be used with, by, or for Anthropic Claude AI models or Claude-based
+tools/services (Claude API, Claude Code, Claude.ai, Claude agents/MCP). See [LICENSE](LICENSE).
