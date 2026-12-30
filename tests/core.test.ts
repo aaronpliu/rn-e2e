@@ -296,3 +296,23 @@ test('video-recorder: merges chunks with ffmpeg when available, otherwise keeps 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('gen-scenarios: single-spec target matching (file name, path, fragment)', async () => {
+  const { parseNlSpec } = await import('../src/nl-scenario.ts');
+  // Replicate the target filter semantics used by scripts/gen-scenarios.ts
+  const rel = 'scenarios/myapp/login/lexue-login.nl.md';
+  const base = 'lexue-login.nl.md';
+  const matches = (filter: string): boolean => {
+    const f = filter.replace(/\\/g, '/');
+    return rel === f || rel.endsWith(`/${f}`) || base === f || rel.includes(f);
+  };
+  assert.ok(matches('lexue-login.nl.md'));
+  assert.ok(matches('scenarios/myapp/login/lexue-login.nl.md'));
+  assert.ok(matches('login/lexue-login.nl.md'));
+  assert.ok(matches('login/'));
+  assert.ok(!matches('lexue-arena.nl.md'));
+  // Spec parsing still works for a single file
+  const spec = parseNlSpec('# Title\n\nApp: myapp\n\n## Steps\n\n1. Tap the Login button.\n', 'fb');
+  assert.equal(spec.app, 'myapp');
+  assert.equal(spec.steps.length, 1);
+});

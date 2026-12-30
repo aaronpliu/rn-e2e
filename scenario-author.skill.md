@@ -112,6 +112,14 @@ When asked to `npm run gen:scenarios` (or "sync the NL specs"), read every `*.nl
 and regenerate its matching `*.spec.ts`, following the same rules above. The NL spec
 is the source of truth; the `.spec.ts` is a build artifact that CI runs with zero LLM calls.
 
+To regenerate a single spec, pass it as an argument (file name, path, or path fragment):
+
+```bash
+npm run gen:scenarios -- lexue-login.nl.md
+npm run gen:scenarios -- scenarios/myapp/login/lexue-login.nl.md
+npm run gen:scenarios -- login/ --check     # verify only
+```
+
 ## Notes
 
 - The `aliases` field in `locators/*.ts` is the NL→logical-name vocabulary. When the

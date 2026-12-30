@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `npm run gen:scenarios -- <file>` generates a single spec instead of all of them (match by file name, path, or path fragment); ambiguous or unmatched targets list the available specs and exit with code 2.
+
 ### Changed
 - `npm run release:publish` now appends a `**Full Changelog**: [vPREV...vX.Y.Z]` comparison link to the end of the release notes.
 

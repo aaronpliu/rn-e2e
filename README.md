@@ -230,6 +230,9 @@ npm run discover -- --platform android --device <dev> --generate --page login --
 # 3) Generate the test script (deterministic, no LLM):
 npm run gen:scenarios
 #    -> writes <name>-generated.spec.ts ; unresolved steps become // TODO comments.
+#    Just one spec (by file name, path, or fragment):
+npm run gen:scenarios -- lexue-login.nl.md
+npm run gen:scenarios -- scenarios/myapp/login/lexue-login.nl.md
 #    Check sync (CI): npm run gen:scenarios --check
 
 # 4) Run it — with optional video evidence:
@@ -418,7 +421,7 @@ reserved: `maestro`, `detox`, `agentDevice`.
 | `--quiet` / `--verbose` | Control log output |
 | `npm run test:android -- --dry-run` | Preview matching scenarios without running |
 | `npm run test:android -- --filter <text>` | Run scenarios whose name contains `<text>` |
-| `npm run gen:scenarios [--check]` | Generate scenarios from `*.nl.md` (`--check` verifies sync for CI) |
+| `npm run gen:scenarios [--check] [<file>]` | Generate scenarios from `*.nl.md` (`--check` verifies sync for CI; `<file>` targets a single spec) |
 | `npm run test:android` / `test:ios` | Run tests (`--app`, `--device`, `--feature`, `--tag`, `--retry N`, `--trace`) |
 | `npm run test:android -- --record [all\|on-failure]` | Record screen video evidence (`--record-chunk`, `--record-time-limit`) |
 | `npm run release:patch\|minor\|major` | Bump version via the release-manager skill |

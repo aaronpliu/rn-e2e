@@ -8,8 +8,10 @@
  *  - reports unresolved steps as TODO comments
  *
  * Usage:
- *   npm run gen:scenarios            # generate/update all
- *   npm run gen:scenarios -- --check # only verify sync (non-zero if a file is missing/out of date)
+ *   npm run gen:scenarios                          # generate/update all
+ *   npm run gen:scenarios -- --check               # only verify sync (non-zero if a file is missing/out of date)
+ *   npm run gen:scenarios -- <file>                # only this spec (path, path fragment, or file name)
+ *   npm run gen:scenarios -- <file> --check        # verify only this spec
  */
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -22,6 +24,26 @@ const frameworkRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const appRoot = resolve(process.env.E2E_ROOT ?? process.cwd());
 const scenarioDir = resolve(appRoot, 'scenarios');
 const checkOnly = process.argv.includes('--check');
+
+/** Target filter: a path, path fragment, or bare file name of a single NL spec. */
+function parseTarget(argv: string[]): string | undefined {
+  const flagIdx = argv.indexOf('--file');
+  if (flagIdx >= 0 && argv[flagIdx + 1]) return argv[flagIdx + 1];
+  // First positional argument (anything that is not a flag) is the target
+  for (const a of argv) {
+    if (!a.startsWith('--')) return a;
+  }
+  return undefined;
+}
+const target = parseTarget(process.argv.slice(2));
+
+/** Match one NL spec against the target filter (path fragment or file name). */
+function matchesTarget(nlPath: string, filter: string): boolean {
+  const rel = relative(appRoot, nlPath).replace(/\\/g, '/');
+  const base = nlPath.split(/[\\/]/).pop() ?? '';
+  const f = filter.replace(/\\/g, '/');
+  return rel === f || rel.endsWith(`/${f}`) || base === f || rel.includes(f);
+}
 
 function collectNlSpecs(dir: string): string[] {
   const out: string[] = [];
@@ -38,10 +60,26 @@ if (!existsSync(scenarioDir)) {
   process.exit(0);
 }
 
-const nlSpecs = collectNlSpecs(scenarioDir);
+let nlSpecs = collectNlSpecs(scenarioDir);
 if (nlSpecs.length === 0) {
   console.log('No *.nl.md specs found. Write a natural-language spec in scenarios/<app>/<feature>/ first.');
   process.exit(0);
+}
+
+if (target) {
+  const filtered = nlSpecs.filter((p) => matchesTarget(p, target));
+  if (filtered.length === 0) {
+    console.error(`No *.nl.md spec matched "${target}". Available specs:`);
+    for (const p of nlSpecs) console.error(`  ${relative(appRoot, p)}`);
+    process.exit(2);
+  }
+  if (filtered.length > 1) {
+    console.error(`"${target}" matched ${filtered.length} specs; please be more specific:`);
+    for (const p of filtered) console.error(`  ${relative(appRoot, p)}`);
+    process.exit(2);
+  }
+  nlSpecs = filtered;
+  console.log(`Target: ${relative(appRoot, nlSpecs[0])}`);
 }
 
 const { registry } = await loadLocators();

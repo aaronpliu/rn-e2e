@@ -35,7 +35,7 @@ an external app test project.
 - Typecheck: `npm run typecheck`
 - List locators by page: `npm run locators`
 - Auto-generate page locators: `npm run discover -- --platform android --generate --page <page>` (plan only; add `--write` to apply)
-- Generate scenarios from NL specs: `npm run gen:scenarios` (deterministic, no LLM)
+- Generate scenarios from NL specs: `npm run gen:scenarios` (deterministic, no LLM); one spec only: `npm run gen:scenarios -- <file>`
 - List scenarios by feature: `npm run list`
 - Run a suite: `npm run test:android -- --app <app-key> --device android-phone`
 - Phone farm: `npm run test:android -- --app <app-key> --device phone-1 --device phone-2 --reset --timeout 300000`
