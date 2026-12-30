@@ -11,7 +11,7 @@
  *   npm run gen:scenarios            # generate/update all
  *   npm run gen:scenarios -- --check # only verify sync (non-zero if a file is missing/out of date)
  */
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadLocators } from '../src/locators.ts';
@@ -44,7 +44,7 @@ if (nlSpecs.length === 0) {
 }
 
 const { registry } = await loadLocators();
-const scenarioImport = resolve(frameworkRoot, 'src', 'scenario.ts');
+const frameworkScenario = resolve(frameworkRoot, 'src', 'scenario.ts');
 let missing = 0;
 let unresolvedTotal = 0;
 
@@ -56,7 +56,12 @@ for (const nlPath of nlSpecs) {
   const relDir = relative(scenarioDir, dirname(nlPath));
   if (!spec.feature) spec.feature = relDir || 'general';
 
-  const { code, unresolved } = generateScenarioCode(spec, registry, scenarioImport);
+  // Relative import from the generated spec to the framework's scenario.ts
+  let fromDir = dirname(nlPath);
+  try { fromDir = realpathSync(fromDir); } catch { /* ignore */ }
+  let relImport = relative(fromDir, frameworkScenario).replace(/\\/g, '/');
+  if (!relImport.startsWith('.')) relImport = './' + relImport;
+  const { code, unresolved } = generateScenarioCode(spec, registry, relImport);
   unresolvedTotal += unresolved.length;
 
   const outPath = nlPath.replace(/\.nl\.md$/, '-generated.spec.ts');

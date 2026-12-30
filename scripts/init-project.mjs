@@ -21,11 +21,12 @@
  * Locator types and the scenario DSL are imported from the framework's src/ —
  * nothing is duplicated.
  */
-import { mkdirSync, existsSync, writeFileSync, readFileSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
+import { mkdirSync, existsSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
+import { resolve, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const frameworkRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const frameworkSrc = resolve(frameworkRoot, 'src');
 const argv = process.argv.slice(2);
 const arg = (name, fallback) => {
   const i = argv.indexOf(`--${name}`);
@@ -80,9 +81,17 @@ writeIfMissing('config/api.json', JSON.stringify({
   endpoints: {},
 }, null, 2) + '\n');
 
-// Import framework types via absolute paths (no duplication, works for any dir)
-const locatorImport = resolve(frameworkRoot, 'src', 'locators.ts');
-const scenarioImport = resolve(frameworkRoot, 'src', 'scenario.ts');
+// Relative import paths to the framework modules (portable across machines)
+const toSpec = (fromFile, targetFile) => {
+  let fromDir = dirname(fromFile);
+  try { fromDir = realpathSync(fromDir); } catch { /* ignore */ }
+  let r = relative(fromDir, targetFile).replace(/\\/g, '/');
+  return r.startsWith('.') ? r : './' + r;
+};
+const locatorFile = resolve(dir, 'locators', 'login.ts');
+const scenarioFile = resolve(dir, 'scenarios', appKey, 'smoke.spec.ts');
+const locatorImport = toSpec(locatorFile, resolve(frameworkSrc, 'locators.ts'));
+const scenarioImport = toSpec(scenarioFile, resolve(frameworkSrc, 'scenario.ts'));
 
 writeIfMissing('locators/login.ts', `/**
  * Login page locators. Add one file per page; all files in locators/ are auto-loaded.

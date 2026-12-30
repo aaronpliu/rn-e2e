@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Generated locator files (`discover --generate`), `npm run init` scaffolds, and `gen:scenarios` now use **relative** import paths (canonicalized via realpath so symlinks like /tmp work) instead of absolute framework paths.
+
 ### Added
 - `discover --generate --page <page>`: scans the live page and writes/merges a `defineLocators` file automatically (filters noise, drops ambiguous resource-ids, prefers content-desc).
 - Deterministic NL→scenario generator (`npm run gen:scenarios`): `*.nl.md` steps → `*-generated.spec.ts` via locator alias matching, no LLM; `--check` verifies sync; unmatched steps become TODO comments.
