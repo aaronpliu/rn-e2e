@@ -194,8 +194,12 @@ function viewScenarios() {
     (state.opened === s.index ? '<div class="body" id="scn-body-' + s.index + '">loading…</div>' : '') +
     '</div>').join('');
 
-  const selDevices = d.devices.map(x => '<label class="chk"><input type="checkbox" class="dev" value="' + esc(x.name) + '" ' + (x.health.ok ? 'checked' : '') + '>' +
-    esc(x.name) + ' <span class="muted">(' + esc(x.platform) + (x.health.ok ? '' : ' · ' + esc(x.health.reason || 'unhealthy')) + ')</span></label>').join('');
+  // Default: select ONE healthy device (several logical devices may share the
+  // same physical serial — selecting them all would trip the duplicate-pin guard).
+  const firstHealthy = d.devices.find(x => x.health.ok)?.name;
+  const selDevices = d.devices.map(x => '<label class="chk"><input type="checkbox" class="dev" value="' + esc(x.name) + '" data-pin="' + esc(x.serial || x.udid || '') + '" ' + (x.name === firstHealthy ? 'checked' : '') + '>' +
+    esc(x.name) + ' <span class="muted">(' + esc(x.platform) + (x.health.ok ? '' : ' · ' + esc(x.health.reason || 'unhealthy')) + ')' +
+    (x.serial ? ' · ' + esc(x.serial) : '') + '</span></label>').join('');
   const appSel = d.apps.map(a => '<option value="' + esc(a.key) + '">' + esc(a.name) + ' (' + esc(a.key) + ')</option>').join('');
   const optForm = '<div class="card" id="run-options"><h3 style="margin-top:0">Run options</h3>' +
     '<div class="row"><label>App <select id="opt-app">' + appSel + '</select></label>' +
@@ -317,6 +321,26 @@ function selectedDevices() {
   return [...document.querySelectorAll('.dev:checked')].map(c => c.value);
 }
 
+/** Reject selecting two logical devices that point at the same physical phone. */
+function validateSelectedDevices() {
+  const boxes = [...document.querySelectorAll('.dev:checked')];
+  const byPin = new Map();
+  for (const b of boxes) {
+    const pin = b.dataset.pin || '';
+    if (!pin) continue;
+    if (!byPin.has(pin)) byPin.set(pin, []);
+    byPin.get(pin).push(b.value);
+  }
+  for (const [pin, names] of byPin) {
+    if (names.length > 1) {
+      alert('These devices describe the same physical device (' + pin + '): ' + names.join(', ') +
+        '\\nPick only one of them — duplicate pins are rejected to keep workers on distinct phones.');
+      return false;
+    }
+  }
+  return true;
+}
+
 async function startRun(payload) {
   try {
     const r = await api('/api/run', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
@@ -333,6 +357,8 @@ async function runScenario(index) {
   const d = state.data;
   const appKey = document.getElementById('opt-app')?.value || d.apps[0]?.key;
   const devices = selectedDevices();
+  if (devices.length === 0) { alert('Select a healthy device first.'); return; }
+  if (!validateSelectedDevices()) return;
   const payload = {
     appKey, deviceNames: devices, scenarioIndexes: [index],
     reset: !!document.getElementById('opt-reset')?.checked,
@@ -359,6 +385,7 @@ async function runFiltered() {
     repeatPerDevice: !!document.getElementById('opt-repeat')?.checked,
   };
   if (devs.length === 0) { alert('Select at least one healthy device.'); return; }
+  if (!validateSelectedDevices()) return;
   await startRun(payload);
 }
 
@@ -373,7 +400,7 @@ function attachEvents(runId) {
   es.onerror = () => { /* EventSource auto-reconnects */ };
 }
 
-function refreshStateQuiet() { loadState().catch(() => {}); }
+function refreshStateQuiet() { api('/api/state').then(d => { state.data = d; renderHeader(); }).catch(() => {}); }
 
 /** Update the live view (workflow highlight + screenshots) from a run event. */
 function applyEvent(e) {
@@ -402,7 +429,14 @@ function applyEvent(e) {
     } else if (e.type === 'scenario-end') {
       const sc = state.live.scenarios[key] || (state.live.scenarios[key] = { name: e.scenario, device: e.device, steps: [] });
       sc.status = e.result.status;
-      sc.steps = (e.result.steps || []).map(s => ({ name: s.name, status: s.status, durationMs: s.durationMs, error: s.error, screenshot: s.screenshot }));
+      // Keep the live-only fields (nlStep, pre-step screenshot) by merging with the
+      // steps collected during the run — result steps do not carry them.
+      const prev = sc.steps || [];
+      sc.steps = (e.result.steps || []).map((s, i) => ({
+        name: s.name, status: s.status, durationMs: s.durationMs, error: s.error,
+        screenshot: s.screenshot || (prev[i] && prev[i].screenshot),
+        nlStep: prev[i] && prev[i].nlStep !== undefined ? prev[i].nlStep : undefined,
+      }));
     } else if (e.type === 'run-end') {
       state.live.summary = e.summary;
       state.live.report = e.report;
