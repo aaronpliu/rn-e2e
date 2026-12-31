@@ -7,6 +7,7 @@
  * The server binds to 127.0.0.1 only and is meant as an authoring convenience.
  */
 import { createServer, type Server } from 'node:http';
+import type { Socket } from 'node:net';
 import type { Browser } from 'webdriverio';
 
 export interface RecordElement {
@@ -174,9 +175,15 @@ for (const it of items) {
 }
 document.getElementById('refresh').onclick = () => location.reload();
 document.getElementById('stop').onclick = async () => {
-  await fetch('/stop', { method: 'POST' });
   document.getElementById('status').textContent = 'Recording stopped — generating files…';
+  const res = await fetch('/stop', { method: 'POST' });
+  const body = await res.json();
+  if (!okOf(body)) throw new Error(body.error || 'stop failed');
+  document.getElementById('status').textContent = 'Done — check the terminal for the generated files.';
 };
+// Auto-refresh so actions performed directly on the emulator stay in sync
+let busy = false;
+setInterval(() => { if (!busy && document.visibilityState === 'visible') location.reload(); }, 3000);
 document.getElementById('shot').onload = async () => {
   const img = document.getElementById('shot');
   const scale = img.clientWidth / (img.naturalWidth || img.clientWidth);
@@ -192,6 +199,7 @@ document.querySelectorAll('.el').forEach(el => {
     const strategy = el.dataset.strategy;
     const editable = el.dataset.editable === 'true';
     const status = document.getElementById('status');
+    busy = true;
     try {
       const action = editable ? '/type' : '/tap';
       const body = { strategy, selector: sel };
@@ -209,6 +217,7 @@ document.querySelectorAll('.el').forEach(el => {
       // Refresh the screen and element list after the action
       setTimeout(() => location.reload(), 700);
     } catch (e) {
+      busy = false;
       status.textContent = 'Error: ' + e.message;
     }
   };
@@ -228,10 +237,13 @@ function escapeAttr(s: string): string {
 /** A running recorder UI. */
 export class RecordServer {
   private server: Server;
+  private sockets = new Set<Socket>();
   private client: Browser;
   private options: RecordServerOptions;
   private elements: RecordElement[] = [];
   private status = 'Recording…';
+  private busy = 0;
+  private stopping = false;
   /** Port the server listens on (0 = random). */
   port = 0;
 
@@ -240,6 +252,10 @@ export class RecordServer {
     this.options = options;
     this.server = createServer((req, res) => {
       void this.handle(req, res);
+    });
+    this.server.on('connection', (socket) => {
+      this.sockets.add(socket);
+      socket.on('close', () => this.sockets.delete(socket));
     });
   }
 
@@ -251,8 +267,10 @@ export class RecordServer {
     return `http://127.0.0.1:${this.port}/`;
   }
 
-  /** Stop the server. */
+  /** Stop the server immediately (close keep-alive sockets so close() cannot hang). */
   async close(): Promise<void> {
+    for (const socket of this.sockets) socket.destroy();
+    this.sockets.clear();
     await new Promise<void>((resolve) => this.server.close(() => resolve()));
   }
 
@@ -289,10 +307,18 @@ export class RecordServer {
         return;
       }
       if (req.method === 'POST' && url === '/stop') {
+        this.stopping = true;
         this.status = 'Stopping…';
-        this.options.onStop();
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true }));
+        // Signal the CLI only after any in-flight action has completed (so its
+        // Appium command is in the recording). Keep the server alive briefly so
+        // the browser receives the response before the CLI closes it.
+        const signal = () => {
+          if (this.busy > 0) setTimeout(signal, 50);
+          else setTimeout(() => this.options.onStop(), 400);
+        };
+        signal();
         return;
       }
       if (req.method === 'POST' && (url === '/tap' || url === '/type')) {
@@ -304,17 +330,23 @@ export class RecordServer {
           res.writeHead(400).end('bad request');
           return;
         }
-        const selector = buildSelector(payload.strategy, payload.selector);
-        const el = await this.client.$(selector);
-        if (url === '/tap') {
-          await el.click();
-          this.status = `Tapped ${payload.selector}`;
-        } else {
-          await el.setValue(payload.text ?? '');
-          this.status = `Typed into ${payload.selector}`;
+        // Wait for any in-flight action to finish before shutting down
+        this.busy++;
+        try {
+          const selector = buildSelector(payload.strategy, payload.selector);
+          const el = await this.client.$(selector);
+          if (url === '/tap') {
+            await el.click();
+            this.status = `Tapped ${payload.selector}`;
+          } else {
+            await el.setValue(payload.text ?? '');
+            this.status = `Typed into ${payload.selector}`;
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true }));
+        } finally {
+          this.busy--;
         }
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true }));
         return;
       }
       res.writeHead(404).end('not found');
