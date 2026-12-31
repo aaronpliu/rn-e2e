@@ -258,7 +258,8 @@ function runAction(el) {
     }).then(r => r.json()).then(res => {
       if (!res || !res.ok) throw new Error((res && res.error) || 'action failed');
       status.textContent = (editable ? 'Typed into ' : 'Tapped ') + id;
-      busy = false; // allow the next poll to sync immediately
+      busy = false;
+      syncNow(); // refresh the screen right away (no wait for the next poll)
     }).catch(e => { busy = false; status.textContent = 'Error: ' + e.message; });
   };
   if (editable) {
@@ -280,6 +281,7 @@ document.querySelectorAll('.gesture').forEach(el => {
       if (!res || !res.ok) throw new Error((res && res.error) || 'gesture failed');
       document.getElementById('status').textContent = dir === 'back' ? 'Back' : 'Swiped ' + dir;
       busy = false;
+      syncNow();
     }).catch(e => { busy = false; document.getElementById('status').textContent = 'Error: ' + e.message; });
   };
 });
@@ -336,8 +338,8 @@ function renderItems(items, naturalWidth, naturalHeight) {
     list.appendChild(row);
   });
 }
-setInterval(async () => {
-  if (busy || syncing || document.visibilityState !== 'visible') return;
+async function syncNow() {
+  if (syncing || document.visibilityState !== 'visible') return;
   syncing = true;
   try {
     const r = await fetch('/state');
@@ -354,7 +356,8 @@ setInterval(async () => {
     document.getElementById('steps').textContent = 'Actions recorded: ' + d.recordedCount;
   } catch { /* ignore transient polling errors */ }
   finally { syncing = false; }
-}, 3000);
+}
+setInterval(() => { if (!busy) syncNow(); }, 2000);
 </script>
 </body></html>`;
 }
@@ -436,6 +439,44 @@ export class RecordServer {
     return this.elements;
   }
 
+  /** Last captured state + when it was captured (short cache to coalesce polls). */
+  private stateCache?: {
+    at: number; shot: string; width: number; height: number;
+    elements: RecordElement[]; status: string; recordedCount: number;
+  };
+
+  /**
+   * Capture the current screen (screenshot + page source) in parallel and cache it
+   * briefly so a poll does not redo the work. Element overlays come from the page
+   * source; the two Appium round-trips run concurrently to keep the UI responsive.
+   */
+  private async getState(force = false): Promise<{
+    shot: string; width: number; height: number;
+    elements: RecordElement[]; status: string; recordedCount: number;
+  }> {
+    const now = Date.now();
+    if (!force && this.stateCache && now - this.stateCache.at < 500) {
+      return this.stateCache;
+    }
+    const platform = String(this.client.capabilities?.platformName ?? 'android').toLowerCase() === 'ios' ? 'ios' : 'android';
+    const [xml, shot] = await Promise.all([
+      this.client.getPageSource(),
+      this.screenshotBase64(),
+    ]);
+    this.elements = parseTappableElements(xml, platform);
+    const { width, height } = pngDimensions(shot);
+    this.stateCache = {
+      at: now, shot, width, height,
+      elements: this.elements, status: this.status, recordedCount: this.recordedCount,
+    };
+    return this.stateCache;
+  }
+
+  /** Invalidate the cached state (after an action changes the screen). */
+  private invalidateState(): void {
+    this.stateCache = undefined;
+  }
+
   private async screenshotBase64(): Promise<string> {
     return this.client.takeScreenshot();
   }
@@ -444,26 +485,19 @@ export class RecordServer {
     const url = req.url ?? '/';
     try {
       if (req.method === 'GET' && (url === '/' || url === '/index.html')) {
-        await this.refresh();
-        const shot = await this.screenshotBase64();
-        const { width, height } = pngDimensions(shot);
-        const html = renderPage(this.elements, this.status, width, height, this.recordedCount).replace(
+        const state = await this.getState(true);
+        const html = renderPage(state.elements, state.status, state.width, state.height, state.recordedCount).replace(
           '<img id="shot" alt="device screen">',
-          `<img id="shot" alt="device screen" src="data:image/png;base64,${shot}">`,
+          `<img id="shot" alt="device screen" src="data:image/png;base64,${state.shot}">`,
         );
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(html);
         return;
       }
       if (req.method === 'GET' && url === '/state') {
-        await this.refresh();
-        const shot = await this.screenshotBase64();
+        const state = await this.getState();
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        const { width, height } = pngDimensions(shot);
-        res.end(JSON.stringify({
-          shot, width, height,
-          elements: this.elements, status: this.status, recordedCount: this.recordedCount,
-        }));
+        res.end(JSON.stringify(state));
         return;
       }
       if (req.method === 'GET' && url === '/screenshot') {
@@ -501,6 +535,7 @@ export class RecordServer {
             this.status = `Swiped ${dir}`;
           }
           this.recordedCount++;
+          this.invalidateState();
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: true }));
         } finally {
@@ -530,6 +565,7 @@ export class RecordServer {
             this.status = `Typed into ${payload.selector}`;
           }
           this.recordedCount++;
+          this.invalidateState();
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: true }));
         } finally {
