@@ -288,33 +288,30 @@ export class RecordServer {
         res.end(Buffer.from(shot, 'base64'));
         return;
       }
-      if (req.method === 'POST') {
+      if (req.method === 'POST' && url === '/stop') {
+        this.status = 'Stopping…';
+        this.options.onStop();
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      if (req.method === 'POST' && (url === '/tap' || url === '/type')) {
         const body = await readBody(req);
         const payload = body
           ? (JSON.parse(body) as { strategy: string; selector: string; text?: string })
           : undefined;
-        if (url !== '/stop' && !payload) {
+        if (!payload) {
           res.writeHead(400).end('bad request');
           return;
         }
-        const selector = payload ? buildSelector(payload.strategy, payload.selector) : '';
-        if (url === '/tap' && payload) {
-          const el = await this.client.$(selector);
+        const selector = buildSelector(payload.strategy, payload.selector);
+        const el = await this.client.$(selector);
+        if (url === '/tap') {
           await el.click();
           this.status = `Tapped ${payload.selector}`;
-        } else if (url === '/type' && payload) {
-          const el = await this.client.$(selector);
+        } else {
           await el.setValue(payload.text ?? '');
           this.status = `Typed into ${payload.selector}`;
-        } else if (url === '/stop') {
-          this.status = 'Stopping…';
-          this.options.onStop();
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: true }));
-          return;
-        } else {
-          res.writeHead(404).end('not found');
-          return;
         }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true }));
@@ -338,7 +335,9 @@ export function buildSelector(strategy: string, selector: string): string {
     case 'id':
       return `id=${selector}`;
     case 'xpath':
-      return `xpath=${selector}`;
+      // WebdriverIO's `$` expects a raw XPath expression (starting with // or .//),
+      // NOT `xpath=...` (that becomes a CSS tag named `xpath`).
+      return selector;
     case 'class name':
       return `.${selector}`;
     default:

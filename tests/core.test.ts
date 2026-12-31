@@ -433,3 +433,11 @@ test('record-server: parses the Appium page source into tappable elements', asyn
   assert.equal(buildSelector('accessibility id', 'Login'), '~Login');
   assert.equal(buildSelector('id', 'login-button-1'), 'id=login-button-1');
 });
+
+test('record-server: buildSelector produces valid WebdriverIO selectors', async () => {
+  const { buildSelector } = await import('../src/record-server.ts');
+  // WebdriverIO `$` takes a raw XPath expression, NOT `xpath=...` (which parses as a CSS tag)
+  assert.equal(buildSelector('xpath', '//*[@text="学生"]'), '//*[@text="学生"]');
+  assert.equal(buildSelector('accessibility id', '学生'), '~学生');
+  assert.equal(buildSelector('id', 'login-button-1'), 'id=login-button-1');
+});
