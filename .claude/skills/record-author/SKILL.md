@@ -37,8 +37,8 @@ Without the plugin the command explains what is missing and exits — nothing el
    npm run record -- --app <app-key> --device <device-name> --page <page> --name "<title>"
    ```
 
-   It prints a local URL (e.g. `http://127.0.0.1:52558/`) showing the device screen
-   with tappable element overlays.
+   It opens a local page (e.g. `http://127.0.0.1:52558/`) showing the device screen
+   with numbered clickable overlays and an action-button list on the right.
 
 2. Ask the user to **perform the flow in that page**. Clicking an overlay sends the
    action through Appium, so the recorder plugin captures it.

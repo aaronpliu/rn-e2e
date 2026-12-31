@@ -498,7 +498,8 @@ npm run appium:start -- --port 4723 --plugins recorder --plugin-recorder-ui
 # 2) Start the recorder (it opens a local page with the device screen):
 npm run record -- --app myapp --device phone-1 --page login --name "Login flow"
 
-# 3) The browser opens automatically; tap the green boxes, then press "Stop & generate".
+# 3) The browser opens automatically; click the numbered green boxes or the
+#    action buttons on the right to perform the flow, then press "Stop & generate".
 ```
 
 You get three artifacts, all reviewable:

@@ -136,103 +136,125 @@ export function parseTappableElements(xml: string, platform: 'android' | 'ios'):
 }
 
 /** HTML page: the screenshot plus tappable overlays. */
-function renderPage(elements: RecordElement[], status: string, naturalWidth: number, naturalHeight: number, recordedCount: number): string {
+function renderPage(
+  elements: RecordElement[],
+  status: string,
+  naturalWidth: number,
+  naturalHeight: number,
+  recordedCount: number,
+): string {
   const px = (v: number, total: number) => ((v / (total || 1)) * 100).toFixed(3) + '%';
+  // Visible, numbered green buttons on the screenshot
   const overlays = elements
-    .map((e) => {
+    .map((e, i) => {
       const style =
         `left:${px(e.x, naturalWidth)};top:${px(e.y, naturalHeight)};` +
         `width:${px(e.w, naturalWidth)};height:${px(e.h, naturalHeight)};`;
       const cls = e.editable ? 'el editable' : 'el';
-      return `<div class="${cls}" style="${style}" data-id="${e.id}" data-selector="${escapeAttr(e.selector)}" data-strategy="${e.strategy}" data-editable="${e.editable}" title="${escapeAttr(e.label)}"></div>`;
+      return `<button type="button" class="${cls}" style="${style}" data-id="${e.id}" ` +
+        `data-selector="${escapeAttr(e.selector)}" data-strategy="${e.strategy}" ` +
+        `data-editable="${e.editable}" title="${escapeAttr(e.label)}">${i + 1}</button>`;
     })
     .join('\n');
+  // The same actions as explicit clickable buttons in the right-hand panel
+  const listButtons = elements
+    .map((e, i) => {
+      const verb = e.editable ? 'Type into' : 'Tap';
+      return `<div class="row"><button type="button" class="act${e.editable ? ' input' : ''}" ` +
+        `data-id="${e.id}" data-selector="${escapeAttr(e.selector)}" ` +
+        `data-strategy="${e.strategy}" data-editable="${e.editable}">` +
+        `${i + 1}. ${verb} ${escapeHtml(e.label || e.selector)}</button></div>`;
+    })
+    .join('\n');
+
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>rn-e2e Recorder</title>
 <style>
   body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
-  header { padding: .6rem 1rem; background: #1d1d1f; display: flex; gap: .8rem; align-items: center; }
-  button { padding: .45rem .9rem; border-radius: 6px; border: 0; cursor: pointer; font-weight: 600; }
+  header { padding: .6rem 1rem; background: #1d1d1f; display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
+  button { font-family: inherit; }
+  .ctrl { padding: .45rem .9rem; border-radius: 6px; border: 0; cursor: pointer; font-weight: 600; }
   #stop { background: #d33; color: #fff; }
   #refresh { background: #3a3a3c; color: #eee; }
-  #status { font-size: .85rem; opacity: .8; }
+  #status { font-size: .85rem; opacity: .85; }
   #hint { font-size: .85rem; color: #7fe0a0; margin-left: auto; }
-  #steps { font-size: .85rem; font-weight: 700; color: #ffd166; margin-left: .8rem; }
+  #steps { font-size: .9rem; font-weight: 700; color: #ffd166; }
   #stage { position: relative; display: inline-block; margin: 1rem; }
-  /* Fixed display width in CSS pixels; the screenshot fills #stage and overlays
-     are positioned in % of the device's natural width/height, so they ALWAYS align. */
   #shot { display: block; width: 420px; height: auto; }
-  .el { position: absolute; border: 2px solid #32cd7a; background: rgba(50,205,122,.28); border-radius: 3px; cursor: pointer; box-sizing: border-box; }
-  .el:hover { background: rgba(50,205,122,.6); }
-  .el.editable { border-color: #5a96f0; background: rgba(90,150,240,.28); }
-  #side { position: fixed; right: 0; top: 0; width: 280px; height: 100%; overflow: auto; background: #1d1d1f; padding: 1rem; font-size: .8rem; }
-  #side div { padding: .2rem 0; border-bottom: 1px solid #333; word-break: break-all; }
+  .el { position: absolute; margin: 0; padding: 0; border: 2px solid #32cd7a;
+        background: rgba(50,205,122,.35); border-radius: 4px; cursor: pointer;
+        color: #fff; font-weight: 800; font-size: 13px; text-shadow: 0 1px 2px #000;
+        box-sizing: border-box; overflow: hidden; }
+  .el:hover { background: rgba(50,205,122,.75); }
+  .el.editable { border-color: #5a96f0; background: rgba(90,150,240,.4); }
+  #side { position: fixed; right: 0; top: 0; width: 320px; height: 100%; overflow: auto;
+          background: #1d1d1f; padding: .8rem; font-size: .82rem; box-sizing: border-box; }
+  #side h3 { margin: .3rem 0 .6rem; font-size: .95rem; }
+  .row { margin-bottom: .35rem; }
+  .act { display: block; width: 100%; text-align: left; padding: .4rem .5rem; border-radius: 5px;
+         border: 1px solid #32cd7a; background: #183a2a; color: #dfffe9; cursor: pointer; }
+  .act:hover { background: #245a40; }
+  .act.input { border-color: #5a96f0; background: #1b2c48; color: #dceaff; }
+  .act.input:hover { background: #27436f; }
+  #none { color: #999; font-size: .85rem; }
 </style></head>
 <body>
 <header>
-  <button id="refresh">Refresh screen</button>
-  <button id="stop">Stop &amp; generate</button>
+  <button type="button" id="refresh" class="ctrl">Refresh screen</button>
+  <button type="button" id="stop" class="ctrl">Stop &amp; generate</button>
   <span id="status">${escapeHtml(status)}</span>
-  <span id="hint">Tap a green box to perform an action →</span>
+  <span id="hint">Click a green number / button to record an action →</span>
   <span id="steps">Actions recorded: ${recordedCount}</span>
 </header>
 <div id="stage">
   <img id="shot" alt="device screen">
   ${overlays}
 </div>
-<div id="side"><b>Elements</b><div id="list"></div></div>
+<div id="side">
+  <h3>Actions (click to record)</h3>
+  ${listButtons || '<div id="none">No tappable elements found. Press Refresh screen.</div>'}
+</div>
 <script>
-const list = document.getElementById('list');
-const items = ${JSON.stringify(elements.map((e) => ({ id: e.id, label: e.label, selector: e.selector, editable: e.editable })))};
-for (const it of items) {
-  const d = document.createElement('div');
-  d.textContent = it.id + ' · ' + it.label + (it.editable ? ' [input]' : '');
-  list.appendChild(d);
+let busy = false;
+function runAction(el) {
+  const id = el.dataset.id;
+  const sel = el.dataset.selector;
+  const strategy = el.dataset.strategy;
+  const editable = el.dataset.editable === 'true';
+  const status = document.getElementById('status');
+  busy = true;
+  const body = { strategy, selector: sel };
+  const perform = () => {
+    const action = editable ? '/type' : '/tap';
+    fetch(action, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(body)
+    }).then(r => r.json()).then(res => {
+      if (!res || !res.ok) throw new Error((res && res.error) || 'action failed');
+      status.textContent = (editable ? 'Typed into ' : 'Tapped ') + id;
+      location.reload();
+    }).catch(e => { busy = false; status.textContent = 'Error: ' + e.message; });
+  };
+  if (editable) {
+    const text = prompt('Text for ' + id + ' (' + sel + '):');
+    if (text === null) { busy = false; return; }
+    body.text = text;
+  }
+  perform();
 }
+document.querySelectorAll('.el, .act').forEach(el => { el.onclick = () => runAction(el); });
 document.getElementById('refresh').onclick = () => location.reload();
 document.getElementById('stop').onclick = async () => {
   document.getElementById('status').textContent = 'Recording stopped — generating files…';
   const res = await fetch('/stop', { method: 'POST' });
   const body = await res.json();
-  if (!okOf(body)) throw new Error(body.error || 'stop failed');
-  document.getElementById('status').textContent = 'Done — check the terminal for the generated files.';
+  if (!res.ok || !body.ok) throw new Error((body && body.error) || 'stop failed');
+  document.getElementById('status').textContent = 'Done — check the terminal for generated files.';
 };
-// Auto-refresh so actions performed directly on the emulator stay in sync
-let busy = false;
-setInterval(() => { if (!busy && document.visibilityState === 'visible') location.reload(); }, 3000);
-document.querySelectorAll('.el').forEach(el => {
-  el.onclick = async () => {
-    const id = el.dataset.id;
-    const sel = el.dataset.selector;
-    const strategy = el.dataset.strategy;
-    const editable = el.dataset.editable === 'true';
-    const status = document.getElementById('status');
-    busy = true;
-    try {
-      const action = editable ? '/type' : '/tap';
-      const body = { strategy, selector: sel };
-      if (editable) {
-        const text = prompt('Text for ' + id + ' (' + sel + '):');
-        if (text === null) return;
-        body.text = text;
-      }
-      const res = await fetch(action, {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify(body)
-      }).then(r => r.json());
-      if (!okOf(res)) throw new Error(res.error || 'action failed');
-      status.textContent = (editable ? 'Typed into ' : 'Tapped ') + id;
-      // Refresh the screen and element list after the action
-      setTimeout(() => location.reload(), 700);
-    } catch (e) {
-      busy = false;
-      status.textContent = 'Error: ' + e.message;
-    }
-  };
-});
-function okOf(r) { return r && r.ok; }
+// Auto-refresh so actions on the emulator stay visible on screen
+setInterval(() => { if (!busy && document.visibilityState === 'visible') location.reload(); }, 2000);
 </script>
 </body></html>`;
 }

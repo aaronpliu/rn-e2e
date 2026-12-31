@@ -219,7 +219,8 @@ async function main(): Promise<void> {
       });
       const url = await server.start();
       console.log(`\n🎥 Recording started automatically — open: ${url}`);
-      console.log('   Click the green boxes in that page to perform the flow (no Record button to press).');
+      console.log('   Click the numbered green boxes OR the action buttons on the right to perform the flow.');
+      console.log('   Recording is already active — watch "Actions recorded" increase.');
       console.log('   Press "Stop & generate" in the page, or Ctrl+C here, to finish.\n');
       // Open the recorder page in the default browser (macOS / Linux / Windows); never fail the run
       if (!process.argv.includes('--no-open')) {
@@ -250,7 +251,7 @@ async function main(): Promise<void> {
       if (conversion.steps.length === 0) {
         console.error('No actions were recorded — nothing to generate.');
         console.error('  Did you tap an element in the recorder page before stopping?');
-        console.error('  The recorder page is at the URL printed above; tap the green boxes.');
+        console.error('  The recorder page is at the URL printed above; click the numbered buttons there.');
         console.error('  You can also check the plugin page: http://' + (process.env.APPIUM_HOST ?? '127.0.0.1') + ':' + (process.env.APPIUM_PORT ?? 4723) + '/recorder/');
         process.exitCode = 1;
         return;
