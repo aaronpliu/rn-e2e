@@ -469,3 +469,29 @@ test('recorder-steps: gestures map to correct swipe direction and NL prose', asy
   assert.match(code, /await t\.swipe\('up'\)/);
   assert.match(code, /await t\.back\(\)/);
 });
+
+test('locator-validate: detects duplicate names, empty strategies and invalid kinds', async () => {
+  const { validateLocators, isValid, formatValidationReport } = await import('../src/locator-validate.ts');
+  const { mkdirSync, mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const dir = mkdtempSync(resolve(tmpdir(), 'rn-e2e-val-'));
+  try {
+    const loc = resolve(dir, 'locators');
+    mkdirSync(loc, { recursive: true });
+    writeFileSync(resolve(loc, 'a.ts'), `export default { loginButton: { strategies: [{ kind: 'text', value: 'Login' }] } };`);
+    writeFileSync(resolve(loc, 'b.ts'), `export default { loginButton: { strategies: [{ kind: 'text', value: 'Login' }] }, empty: { strategies: [] } };`);
+    const result = await validateLocators({ dir: loc });
+    assert.ok(Object.keys(result.duplicates).includes('loginButton'));
+    assert.ok(result.problems.some((p) => p.code === 'duplicate'));
+    assert.ok(result.problems.some((p) => p.code === 'empty-strategies'));
+    assert.equal(isValid(result), false);
+    const report = formatValidationReport(result).join('\n');
+    assert.match(report, /Duplicate locator "loginButton"/);
+    // a clean directory validates
+    rmSync(resolve(loc, 'b.ts'));
+    const clean = await validateLocators({ dir: loc });
+    assert.equal(isValid(clean), true);
+    assert.equal(clean.total, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -253,6 +253,27 @@ Logical names must be unique across all pages.
 Resolution: keep one definition and reuse it, or give distinct names
 (`loginButton` vs `submitOrderButton`). The authoring skills check existing names first.
 
+#### Validate locators before running tests
+
+Duplicates are otherwise only discovered when a scenario tries to resolve a name at
+run time. Validate the app project's `locators/` up-front instead — no device, no Appium:
+
+```bash
+E2E_ROOT=../my-app-tests npm run validate:locators      # exit 1 on any problem
+E2E_ROOT=../my-app-tests npm run validate:locators -- --json   # machine-readable
+```
+
+It reports duplicate logical names (with the files that define them), locators with no
+strategies, unknown strategy kinds and invalid names. Run it in CI, or install it as a
+**pre-commit hook** in the app test project:
+
+```bash
+E2E_ROOT=../my-app-tests npm run validate:locators -- --install-hook
+```
+The installer writes (or appends to) the git pre-commit hook in the effective hooks
+directory (`core.hooksPath` is respected), so a commit that introduces a duplicate is
+rejected before it reaches the branch.
+
 ### 4.3 Test scripts — business language only (`scenarios/<app>/<feature>/*.spec.ts`)
 
 ```ts
@@ -683,6 +704,7 @@ reserved: `maestro`, `detox`, `agentDevice`.
 | `npm run gen:scenarios [--check] [<file>]` | Generate scenarios from `*.nl.md` (`--check` = CI gate, `<file>` = one spec) |
 | `npm run gen:scenarios -- --bind <file>` | Confirm missing element bindings interactively |
 | `npm run record` | Record a flow by tapping it → locators + NL spec + test script (needs the recorder plugin) |
+| `npm run validate:locators` | Validate `locators/` for duplicate names / empty strategies (**no device, no Appium**) |
 | `npm run test:android` / `test:ios` | Run tests (`--app`, `--device`, `--shards`, `--repeat-per-device`, `--feature`, `--tag`, `--filter`, `--retry N`, `--timeout`, `--reset`, `--trace`, `--record`) |
 | `npm run test:android -- --dry-run` | Preview matching scenarios without running |
 | `npm run api` | Standalone API call (`--endpoint`, `--body`, `--param`, `--method`) |

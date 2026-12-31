@@ -341,6 +341,72 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (command === 'validate:locators' || command === 'validate-locators') {
+    // Validate the app project's locators/ without a device or Appium.
+    //   npm run validate:locators            # fail on any problem (CI / pre-commit)
+    //   npm run validate:locators -- --json  # machine-readable
+    requireProject();
+    const { validateLocators, formatValidationReport, isValid } = await import('./locator-validate.ts');
+
+    // --install-hook: add a pre-commit hook to the APP project's git repo
+    if (process.argv.includes('--install-hook')) {
+      const { existsSync, mkdirSync, writeFileSync, chmodSync } = await import('node:fs');
+      const gitDir = resolve(projectRoot(), '.git');
+      if (!existsSync(gitDir)) {
+        console.error(`No git repository in the app test project (${projectRoot()}).`);
+        console.error('Run `git init` in the app test project first, or use validate:locators in CI instead.');
+        process.exitCode = 1;
+        return;
+      }
+      // Respect core.hooksPath when it is configured (a shared hook directory would
+      // otherwise silently ignore .git/hooks/pre-commit).
+      const { execFileSync } = await import('node:child_process');
+      let hooksDir = resolve(gitDir, 'hooks');
+      try {
+        const configured = execFileSync('git', ['config', '--get', 'core.hooksPath'], {
+          cwd: projectRoot(), encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'],
+        }).trim();
+        if (configured) hooksDir = resolve(projectRoot(), configured);
+      } catch { /* not configured → default .git/hooks */ }
+      mkdirSync(hooksDir, { recursive: true });
+      const frameworkRoot = resolve(import.meta.dirname, '..');
+      const block = `# rn-e2e: reject commits that introduce duplicate / invalid locators
+cd "${frameworkRoot}" && E2E_ROOT="${projectRoot()}" npx tsx src/cli.ts validate:locators
+`;
+      const hookPath = resolve(hooksDir, 'pre-commit');
+      const marker = '# rn-e2e: reject commits';
+      if (existsSync(hookPath)) {
+        const existing = (await import('node:fs')).readFileSync(hookPath, 'utf-8');
+        if (existing.includes(marker)) {
+          console.log(`Pre-commit locator validation hook already installed: ${hookPath}`);
+          return;
+        }
+        // Append to an existing hook without clobbering it
+        writeFileSync(hookPath, existing.replace(/\s*$/, '\n') + '\n' + block);
+        chmodSync(hookPath, 0o755);
+        console.log(`Appended locator validation to the existing pre-commit hook: ${hookPath}`);
+        return;
+      }
+      writeFileSync(hookPath, '#!/bin/sh\n' + block);
+      chmodSync(hookPath, 0o755);
+      console.log(`Installed pre-commit locator validation hook: ${hookPath}`);
+      if (hooksDir !== resolve(gitDir, 'hooks')) {
+        console.log('Note: using the core.hooksPath directory configured for git.');
+      }
+      return;
+    }
+
+    const result = await validateLocators();
+    if (process.argv.includes('--json')) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      for (const line of formatValidationReport(result)) console.log(line);
+      console.log(`\nLocators directory: ${resolve(projectRoot(), 'locators')}`);
+    }
+    if (!isValid(result)) process.exitCode = 1;
+    return;
+  }
+
   if (command === 'list') {
     requireProject();
     ensureConfig();
