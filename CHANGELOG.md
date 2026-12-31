@@ -7,21 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- `AppiumEngine.swipe()` now uses `mobile: swipeGesture` with pixel swipe-area coordinates from `mobile: viewportRect` (the installed UiAutomator2 driver removed `mobile: swipe`).
-- Recorder page sync no longer reloads the whole page: `/state` returns the screenshot + element list and updates them in place, preserving scroll position in both panels and avoiding slow full-page refreshes.
-
-### Changed
-- Recorder page UX: viewport-fitted layout with scrollable element list, gesture buttons (swipe up/down/left/right, back) recorded as `t.swipe(dir)` / `t.back()`, and the browser window closes automatically after "Stop & generate".
-
-### Changed
-- `appium:start` now always uses the project-local `appium-home/` (no dot prefix — avoids both `~/.cache` EPERM and the recorder page 404), and checks `appium plugin/driver list --installed --json` before installing so repeated starts are clean and idempotent.
-
-### Fixed
-- The Appium recorder plugin's recordings page (`/recorder/`) returned 404: Express' `send` refuses paths with dot-prefixed segments, so the framework's local Appium home moved from `.appium-home/` to `appium-home/`. `appium:start` now also forwards `--plugin-*` flags (e.g. `--plugin-recorder-ui`).
+## [0.6.0] - 2026-12-31
 
 ### Added
 - `npm run record`: record a flow by tapping it on the device. A local page shows the live screen with tappable overlays; every tap is forwarded through Appium so the optional Appium recorder plugin captures a structured action trace, which the framework turns into `locators/<page>.ts`, a `*.nl.md` spec (confirmed `{{logicalName}}` references) and the `*-generated.spec.ts` script. `npm run appium:install:recorder` installs the plugin; Appium must run with `--plugins recorder`.
+- Recorder UI gestures: swipe up/down/left/right and back buttons, recorded as `t.swipe(dir)` / `t.back()`.
+
+### Changed
+- `appium:start` now always uses the project-local `appium-home/` (no dot prefix — avoids both `~/.cache` EPERM and the recorder page 404), and checks `appium plugin/driver list --installed --json` before installing so repeated starts are clean and idempotent.
+- Recorder sync is faster: screenshot + page source captured in parallel with a short server-side cache, and the page syncs immediately after an action (no wait for the poll).
+- Recorder UI uses a viewport-fitted layout (fixed header, independently scrollable canvas and panel) with explicit numbered green boxes, a clickable action list, gesture buttons and auto-close after "Stop & generate".
+
+### Fixed
+- `AppiumEngine.swipe()` now uses `mobile: swipeGesture` with pixel swipe-area coordinates from `mobile: viewportRect` (the installed UiAutomator2 driver removed `mobile: swipe`).
+- Recorder page sync no longer reloads the whole page: `/state` returns the screenshot + element list and updates them in place, preserving scroll position in both panels and avoiding slow full-page refreshes.
+- The Appium recorder plugin's recordings page (`/recorder/`) returned 404: Express' `send` refuses paths with dot-prefixed segments, so the framework's local Appium home moved from `.appium-home/` to `appium-home/`. `appium:start` now also forwards `--plugin-*` flags (e.g. `--plugin-recorder-ui`).
+- Recorder overlays no longer disappear after the `/state` auto-sync (the missing `#list` container caused an exception after removing overlays); `/state` now returns the screenshot dimensions used to position overlays.
+- Recorder page click handler no longer calls a nonexistent `/element` route (every click previously failed with "Not found").
+- Ctrl+C now saves the recorded actions (the plugin recording is stopped) and the recording is started only once.
+- Recorder XPath taps use a raw XPath expression for WebdriverIO (instead of `xpath=...`, which became an invalid CSS tag selector).
 
 ## [0.5.0] - 2026-12-30
 
