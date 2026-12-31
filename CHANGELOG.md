@@ -7,11 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- `npm run console`: a local, single-page QA Console (Node `http` + SSE, no new deps) to browse apps/devices/scenarios/locators, run tests with the same semantics as the CLI, and watch **live step progress with per-step screenshots and NL workflow highlighting**. Includes a `--port` option (default 7070) and `--no-open`. The execution core is extracted into `src/runner.ts` and shared with `cli.ts run`; `runScenario` gained an `onStep` live callback.
+## [0.7.0] - 2026-12-31
 
 ### Added
+- `npm run console`: a local QA Console (Node `http` + SSE, no new deps) to browse apps/devices/scenarios/locators, run tests with the same semantics as the CLI, and watch **live step progress with per-step screenshots and NL workflow highlighting**. Includes `--port` (default 7070, next free if busy) and `--no-open`.
 - `npm run validate:locators`: validate the app project's `locators/` without a device or Appium — duplicate logical names (with the defining files), empty strategies, invalid strategy kinds and malformed names. `--json` for CI, `--install-hook` to add a pre-commit hook in the app project.
+
+### Changed
+- The scenario execution core moved out of `src/cli.ts` into `src/runner.ts`, shared by the CLI and the QA Console. `runScenario` gained an optional live `onStep` callback (start/pass/fail + per-step screenshots). No CLI flag or behaviour change.
+- Console steps show **before/after screenshots**; the NL workflow highlights the active step (○ → ▶ → ✓/✗) and run history can be replayed.
+
+### Fixed
+- Console runs no longer fail by default with a "duplicate physical device pin" error: only the first healthy device is pre-selected, and duplicate-pin selections are caught with a clear message.
+- Console live view no longer gets wiped by the periodic state refresh after a run; NL workflow highlight and per-step screenshots survive `scenario-end`.
+- Screenshots for launch/reset steps now show the rendered app (waits for the app to leave the splash/first screen, shows before/after); `resetApp`/`restartApp` wait for the app to render before the next step.
 
 ## [0.6.0] - 2026-12-31
 
