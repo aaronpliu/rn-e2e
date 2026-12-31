@@ -44,6 +44,7 @@ an external app test project.
 - Preview: `npm run test:android -- --app <app-key> --dry-run` or `--filter <text>`
 - Record video evidence: `npm run test:android -- --app <app-key> --record [on-failure]` (chunked, unlimited; `--record-chunk <sec>`, `--record-time-limit <sec>`)
 - Record a flow by tapping it: `npm run record -- --app <app-key> --device <dev> --page <page>` (needs `npm run appium:install:recorder` and Appium started with `--plugins recorder`)
+- Open the local QA Console (web UI): `E2E_ROOT=<project> npm run console` (`--port 7070`, `--no-open`) — browse scenarios/locators, run tests, live step progress with screenshots and NL workflow highlighting
 - Start Appium: `npm run appium:start`
 - Standalone API call: `npm run api -- --endpoint <group.path> [--body JSON] [--param k=v]`
 - External app project: `E2E_ROOT=/path/to/project npm run test:android -- --app <app-key>`

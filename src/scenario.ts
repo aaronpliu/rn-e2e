@@ -103,6 +103,8 @@ export interface ScenarioDefinition {
   tags?: string[];
   beforeEach?: (t: TestContext) => Promise<void>;
   afterEach?: (t: TestContext) => Promise<void>;
+  /** Absolute path of the spec file that registered this scenario (set by the loader) */
+  sourceFile?: string;
 }
 
 // Shared across module instances (e.g. framework CLI + external E2E_ROOT scenarios)
@@ -136,9 +138,10 @@ export function getScenarios(): ScenarioDefinition[] {
  * The CLI derives the feature from the file's folder path and calls this right
  * after importing each file, so QA does not need to repeat `feature` in every scenario.
  */
-export function applyFeatureToLastRegistered(beforeCount: number, feature: string): void {
+export function applyFeatureToLastRegistered(beforeCount: number, feature: string, sourceFile?: string): void {
   for (let i = beforeCount; i < scenarios.length; i++) {
     if (!scenarios[i].feature) scenarios[i].feature = feature;
+    if (sourceFile && !scenarios[i].sourceFile) scenarios[i].sourceFile = sourceFile;
   }
 }
 
@@ -160,6 +163,12 @@ export interface RunScenarioOptions {
   onVideoStart?: (startedAt: number) => void;
   /** Optional callback fired after the recording is finalised (merged video or chunk list) */
   onVideoSaved?: (path: string | undefined, chunks: VideoChunkInfo[], playlist?: string) => void;
+  /**
+   * Optional live step callback (used by the QA Console to show progress).
+   * `phase: 'start'` fires before the action runs (with a screenshot taken at that
+   * moment), `'pass'` / `'fail'` after it finished.
+   */
+  onStep?: (step: { index: number; name: string; phase: 'start' | 'pass' | 'fail'; screenshot?: string; step?: StepResult }) => void;
 }
 
 export async function runScenario(
@@ -200,6 +209,17 @@ export async function runScenario(
   ): Promise<void> => {
     const start = Date.now();
     const vStart = videoOffset();
+    let beforeShot: string | undefined;
+    if (options.onStep) {
+      // Screenshot at step start, so the console can show what is about to happen.
+      const shot = `${artifactDir}/${def.name.replace(/\s+/g, '-')}-${stepIndex}-before.png`;
+      try {
+        beforeShot = await engine.screenshot(shot);
+      } catch {
+        // Step screenshot must never fail a step
+      }
+      options.onStep({ index: stepIndex, name, phase: 'start', screenshot: beforeShot });
+    }
     try {
       await action();
       const vEnd = videoOffset();
@@ -220,6 +240,7 @@ export async function runScenario(
         videoEndMs: vEnd,
         screenshot,
       });
+      options.onStep?.({ index: stepIndex, name, phase: 'pass', screenshot: screenshot ?? beforeShot, step: steps[steps.length - 1] });
     } catch (error) {
       const shot = `${artifactDir}/${def.name.replace(/\s+/g, '-')}-${stepIndex}.png`;
       let screenshot: string | undefined;
@@ -237,6 +258,7 @@ export async function runScenario(
         error: error instanceof Error ? error.message : String(error),
         screenshot,
       });
+      options.onStep?.({ index: stepIndex, name, phase: 'fail', screenshot, step: steps[steps.length - 1] });
       if (throwOnError) throw error;
       throw new StepFailedSignal();
     } finally {

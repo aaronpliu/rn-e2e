@@ -4,13 +4,11 @@
  *   npx tsx src/cli.ts doctor
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { runAfterAll, runBeforeAll } from './hooks.ts';
 import { relative, resolve, sep } from 'node:path';
 import { hasProject, loadApps, loadDevices, projectRoot, requireProject } from './config.ts';
-import { applyFeatureToLastRegistered, getScenarios, runScenario } from './scenario.ts';
+import { getScenarios } from './scenario.ts';
 import { createEngine, engines } from './engines/Engine.ts';
-import { writeHtml, writeJson, writeJUnit, writeTimeline } from './report.ts';
-import type { RecordedAction, ScenarioResult } from './types.ts';
+import type { RecordedAction } from './types.ts';
 
 // Load config lazily so `doctor` works even before the user registers an app.
 let apps: ReturnType<typeof loadApps> = {};
@@ -36,22 +34,8 @@ function collectSpecFiles(dir: string): string[] {
 
 // Auto-load every .spec.ts recursively from the app project's scenarios/ folder.
 // When no project is configured (e.g. running `doctor` before `init`), skip loading.
-const scenarioDir = resolve(projectRoot(), 'scenarios');
-if (existsSync(scenarioDir)) {
-  const specFiles = collectSpecFiles(scenarioDir);
-  for (const file of specFiles) {
-    const rel = relative(scenarioDir, file);
-    const parts = rel.split(sep);
-    parts.pop(); // drop the filename
-    const feature = parts.join('/') || 'general';
-    const before = getScenarios().length;
-    await import(file);
-    applyFeatureToLastRegistered(before, feature);
-  }
-  // Optional global hooks file: scenarios/hooks.ts
-  const hooksFile = resolve(scenarioDir, 'hooks.ts');
-  if (existsSync(hooksFile)) await import(hooksFile);
-}
+const { loadScenarios } = await import('./runner.ts');
+await loadScenarios();
 
 function arg(name: string, fallback?: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -101,6 +85,27 @@ async function main(): Promise<void> {
     } catch (e) {
       console.log('  Config:', e instanceof Error ? e.message : String(e));
     }
+    return;
+  }
+
+  if (command === 'console') {
+    // Local QA Console (single HTML page): browse scenarios/locators, run tests,
+    // watch live steps with screenshots, follow the NL workflow.
+    //   npm run console [-- --port 7070] [--no-open]
+    requireProject();
+    ensureConfig();
+    const { loadLocators } = await import('./locators.ts');
+    await loadLocators();
+    const { startConsole } = await import('./console-server.ts');
+    const server = await startConsole({
+      port: Number(arg('port', '7070') ?? 7070),
+      open: !process.argv.includes('--no-open'),
+    });
+    await new Promise<void>((resolve) => {
+      const stop = async () => { await server.close().catch(() => {}); resolve(); };
+      process.on('SIGINT', stop);
+      process.on('SIGTERM', stop);
+    });
     return;
   }
 
@@ -426,7 +431,7 @@ cd "${frameworkRoot}" && E2E_ROOT="${projectRoot()}" npx tsx src/cli.ts validate
   }
 
   if (command !== 'run') {
-    console.error(`Unknown command ${command}. Available: run / list / doctor`);
+    console.error(`Unknown command ${command}. Available: run / list / doctor / console / record / discover / locators / validate:locators / api`);
     process.exitCode = 2;
     return;
   }
@@ -532,198 +537,33 @@ cd "${frameworkRoot}" && E2E_ROOT="${projectRoot()}" npx tsx src/cli.ts validate
     return;
   }
 
-  // Device health preflight (phone farm) — skipped for --dry-run
-  const { checkDevices } = await import('./device-health.ts');
-  const health = checkDevices(deviceNames.map((n) => devices[n]));
-  const unhealthy = health.filter((h) => !h.ok);
-  if (unhealthy.length > 0) {
-    for (const h of unhealthy) console.warn(`⚠️ Device "${h.name}": ${h.reason}`);
-    if (skipUnavailable) {
-      deviceNames = health.filter((h) => h.ok).map((h) => h.name);
-      if (deviceNames.length === 0) {
-        console.error('No healthy devices left to run on.');
-        process.exitCode = 1;
-        return;
-      }
-      console.log(`Continuing with healthy devices: ${deviceNames.join(', ')}`);
-    } else {
-      console.error('Preflight failed. Fix the device(s) or pass --skip-unavailable to quarantine them.');
-      process.exitCode = 1;
-      return;
-    }
-  }
-
-  const runId = arg('run-id') ?? `${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`;
-  const artifactDir = resolve(projectRoot(), `artifacts/${appKey}/${runId}`);
-  mkdirSync(artifactDir, { recursive: true });
-  const repeatMode = process.argv.includes('--repeat-per-device');
-  const plannedRuns = repeatMode ? scenarioDefs.length * deviceNames.length : scenarioDefs.length;
-  console.log(`Run ID: ${runId} · App: ${app.name} · Devices: ${deviceNames.join(', ')} · ${scenarioDefs.length} scenario(s) × ${deviceNames.length} device(s) = ${plannedRuns} run(s) [${repeatMode ? 'repeat-per-device' : 'sharded'}]`);
-
-  const hookBase = { appKey, runId, artifactDir, devices: deviceNames };
-  try {
-    await runBeforeAll(hookBase);
-  } catch (error) {
-    console.error(`❌ beforeAll hook failed: ${error instanceof Error ? error.message : String(error)}`);
-    const junit = writeJUnit([], artifactDir);
-    const html = writeHtml([], artifactDir);
-    const json = writeJson([], artifactDir);
-    console.log(`Reports: ${junit}\n         ${html}\n         ${json}`);
-    await runAfterAll({ ...hookBase, results: [], summary: { total: 0, passed: 0, failed: 0 } });
+  const { runScenarios } = await import('./runner.ts');
+  const outcome = await runScenarios({
+    appKey,
+    deviceNames,
+    engineName,
+    featureFilter,
+    tagFilter,
+    nameFilter,
+    retry,
+    retryOn,
+    scenarioTimeoutMs,
+    trace,
+    recordMode,
+    recordChunkSec,
+    recordTimeLimitSec: recordTimeLimit,
+    noReset,
+    skipUnavailable,
+    repeatPerDevice: process.argv.includes('--repeat-per-device'),
+    runId: arg('run-id'),
+    scenarioDefs,
+  });
+  if (!outcome.started) {
+    if (outcome.error) console.error(outcome.error);
     process.exitCode = 1;
     return;
   }
-
-  /** Detect transient device/session/connection errors that should be retried as infra. */
-  const isInfraError = (text: string): boolean =>
-    /invalid session id|session is either terminated|ECONNREFUSED|ETIMEDOUT|socket hang up|disconnected|device offline|timed out after/i.test(text);
-
-  /** Reject with a clear error if an operation exceeds the configured timeout. */
-  const withTimeout = async <T>(promise: Promise<T>, ms: number, label: string): Promise<T> => {
-    if (ms <= 0) return promise;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        promise,
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
-        }),
-      ]);
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-  };
-
-  /** Run a subset of scenarios assigned to one device (worker). */
-  const runWorker = async (deviceName: string, assigned: typeof scenarioDefs): Promise<ScenarioResult[]> => {
-    const device = devices[deviceName];
-    const deviceArtifactDir = resolve(artifactDir, deviceName);
-    mkdirSync(deviceArtifactDir, { recursive: true });
-    const out: ScenarioResult[] = [];
-    for (const def of assigned) {
-      const start = Date.now();
-      let lastResult: ScenarioResult | undefined;
-      let attempts = 0;
-      let isInfraFailure = false;
-      for (let attempt = 0; attempt <= retry; attempt++) {
-        attempts = attempt + 1;
-        isInfraFailure = false;
-        const engine = createEngine(def.engine ?? engineName);
-        const suffix = attempt > 0 ? ` (retry ${attempt}/${retry})` : '';
-        console.log(`\n▶ ${def.feature ? `[${def.feature}] ` : ''}${def.name} [${app.name} / ${engine.name} / ${device.name}]${suffix}`);
-        let timedOut = false;
-        let videoPath: string | undefined;
-        let videoChunks: import('./types.ts').VideoChunkInfo[] | undefined;
-        let videoPlaylist: string | undefined;
-        try {
-          const steps = await withTimeout(
-            (async () => {
-              await engine.start({ device, app, noReset });
-              return runScenario(def, engine, deviceArtifactDir, {
-                throwOnError: false,
-                trace,
-                record,
-                recordChunkSec,
-                recordTimeLimitSec: recordTimeLimit,
-                onVideoSaved: (video, chunks, playlist) => {
-                  videoPath = video;
-                  videoChunks = chunks;
-                  videoPlaylist = playlist;
-                },
-              });
-            })(),
-            scenarioTimeoutMs,
-            `Scenario "${def.name}"`,
-          );
-          if (timedOut) continue; // late completion after timeout — ignore
-          const failedStep = steps.find((s) => s.status === 'failed');
-          // A mid-scenario session death / device disconnect is an infra failure, not an assertion failure
-          if (failedStep?.error && isInfraError(failedStep.error)) isInfraFailure = true;
-          const timeline = steps
-            .filter((st) => st.videoStartMs !== undefined)
-            .map((st) => ({
-              name: st.name, status: st.status,
-              startMs: st.videoStartMs ?? 0, endMs: st.videoEndMs ?? st.videoStartMs ?? 0,
-              durationMs: st.durationMs,
-            }));
-          lastResult = {
-            name: def.name, device: device.name, engine: engine.name,
-            status: failedStep ? 'failed' : 'passed', durationMs: Date.now() - start,
-            steps, attempts, feature: def.feature,
-            ...(videoPath ? { video: videoPath } : {}),
-            ...(videoChunks?.length ? { videoChunks } : {}),
-            ...(videoPlaylist ? { videoPlaylist } : {}),
-            ...((videoPath || videoChunks?.length) ? { timeline } : {}),
-          };
-          if (failedStep) console.error(`  ❌ Failed at "${failedStep.name}": ${failedStep.error}`);
-          else console.log(`  ✅ Passed (${steps.length} steps)`);
-        } catch (error) {
-          isInfraFailure = true;
-          const stepFailure = error instanceof Error ? error.message : String(error);
-          if (stepFailure.includes('timed out after')) {
-            timedOut = true;
-            // Release the device immediately instead of waiting for Appium's newCommandTimeout
-            await engine.stop().catch(() => {});
-          }
-          lastResult = {
-            name: def.name, device: device.name, engine: engine.name,
-            status: 'failed', durationMs: Date.now() - start,
-            steps: [{ name: 'Scenario setup failed', status: 'failed', durationMs: 0, error: stepFailure }],
-            attempts, feature: def.feature,
-          };
-          console.error(`  ❌ Failed: ${stepFailure}`);
-        } finally {
-          await engine.stop().catch(() => {});
-        }
-        if (lastResult.status === 'passed') break;
-        // Smart retry: default only retries setup/infra failures, not assertion failures
-        const shouldRetry = retryOn === 'all' || (retryOn === 'infra' && isInfraFailure);
-        if (!shouldRetry || attempt === retry) break;
-      }
-      if (lastResult && recordMode === 'on-failure' && lastResult.status === 'passed' && (lastResult.video || lastResult.videoChunks?.length)) {
-        const fs = await import('node:fs');
-        try {
-          if (lastResult.video) fs.rmSync(lastResult.video, { force: true });
-          for (const c of lastResult.videoChunks ?? []) fs.rmSync(c.path, { force: true });
-          if (lastResult.videoPlaylist) fs.rmSync(lastResult.videoPlaylist, { force: true });
-        } catch { /* ignore */ }
-        delete lastResult.video;
-        delete lastResult.videoChunks;
-        delete lastResult.videoPlaylist;
-        delete lastResult.timeline;
-      }
-      if (lastResult) out.push(lastResult);
-    }
-    return out;
-  };
-
-  // Default: round-robin sharding (each scenario runs once, split across devices).
-  // --repeat-per-device: every scenario runs on every device (compatibility matrix).
-  const repeatPerDevice = process.argv.includes('--repeat-per-device');
-  const buckets: (typeof scenarioDefs)[] = deviceNames.map(() =>
-    repeatPerDevice ? [...scenarioDefs] : [],
-  );
-  if (!repeatPerDevice) {
-    scenarioDefs.forEach((def, i) => buckets[i % buckets.length].push(def));
-  }
-  const workerResults = await Promise.all(
-    deviceNames.map((name, i) => runWorker(name, buckets[i])),
-  );
-  const results = workerResults.flat();
-
-  const junit = writeJUnit(results, artifactDir);
-  const html = writeHtml(results, artifactDir);
-  const json = writeJson(results, artifactDir);
-  const timeline = writeTimeline(results, artifactDir);
-  const failed = results.filter((r) => r.status === 'failed').length;
-  console.log(`\nRun ID: ${runId}`);
-  console.log(`Reports: ${junit}\n         ${html}\n         ${json}${timeline ? `\n         ${timeline}` : ''}`);
-  console.log(`\nTotal: ${results.length} scenarios, ${failed} failed`);
-  await runAfterAll({
-    ...hookBase,
-    results,
-    summary: { total: results.length, passed: results.length - failed, failed },
-  });
+  const { failed } = outcome.summary;
   if (failed > 0) process.exitCode = 1;
 }
 

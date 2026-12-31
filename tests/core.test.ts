@@ -495,3 +495,83 @@ test('locator-validate: detects duplicate names, empty strategies and invalid ki
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('console: buildConsoleState exposes apps, devices, scenarios, locators and checks', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const dir = mkdtempSync(resolve(tmpdir(), 'rn-e2e-console-'));
+  const old = process.env.E2E_ROOT;
+  try {
+    mkdirSync(resolve(dir, 'config'), { recursive: true });
+    mkdirSync(resolve(dir, 'locators'), { recursive: true });
+    mkdirSync(resolve(dir, 'scenarios/app/login'), { recursive: true });
+    writeFileSync(resolve(dir, 'config/apps.json'), JSON.stringify({ apps: { myapp: { name: 'My App', appId: { android: 'com.example.myapp', ios: 'com.example.myapp' } } } }));
+    writeFileSync(resolve(dir, 'config/devices.json'), JSON.stringify({ devices: { phone: { name: 'phone', platform: 'android', kind: 'emulator', serial: 'emulator-9999' } } }));
+    writeFileSync(resolve(dir, 'locators/login.ts'), `export default { loginButton: { description: 'Login', strategies: [{ kind: 'accessibilityLabel', value: '登录' }] } };`);
+    writeFileSync(resolve(dir, 'scenarios/app/login/login.nl.md'), '# Login\n\nApp: myapp\n\n## Steps\n\n1. Tap the {{loginButton}}.\n');
+    writeFileSync(resolve(dir, 'scenarios/app/login/login-generated.spec.ts'), `import { scenario } from './scenario.ts';\nscenario('Login', async (t) => { await t.tap('loginButton'); // Tap the.\n}, { app: 'myapp' });\n`);
+    process.env.E2E_ROOT = dir;
+    // isolated scenario registry for this test
+    const { getScenarios } = await import('../src/scenario.ts');
+    const before = getScenarios().length;
+    getScenarios().push({ name: 'Login', fn: async () => {}, app: 'myapp', sourceFile: resolve(dir, 'scenarios/app/login/login-generated.spec.ts') });
+    try {
+      const { buildConsoleState, buildScenarioDetail, safeArtifactPath } = await import('../src/console-server.ts');
+      const st = await buildConsoleState();
+      assert.equal(st.apps[0].key, 'myapp');
+      assert.equal(st.devices[0].name, 'phone');
+      assert.ok(st.scenarios.some((s) => s.name === 'Login'));
+      assert.equal(st.locators.total, 1);
+      assert.ok(st.checks.some((c) => c.label === 'Locator validation' && c.ok));
+      const detail = buildScenarioDetail(before);
+      assert.equal(detail?.name, 'Login');
+      assert.equal(detail?.steps.length, 1);
+      assert.equal(safeArtifactPath(dir, '../package.json'), undefined);
+    } finally {
+      getScenarios().length = before;
+    }
+  } finally {
+    if (old === undefined) delete process.env.E2E_ROOT; else process.env.E2E_ROOT = old;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('console-nl: maps runtime step names to NL workflow indices', async () => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const dir = mkdtempSync(resolve(tmpdir(), 'rn-e2e-console-nl-'));
+  try {
+    const spec = resolve(dir, 'login-generated.spec.ts');
+    writeFileSync(resolve(dir, 'login.nl.md'), '# Login\n\n## Steps\n\n1. Tap the {{loginButton}}.\n2. Verify the home greeting is visible.\n');
+    writeFileSync(spec, `scenario('x', async (t) => {\n  await t.tap('loginButton'); // Tap the.\n  await t.see('welcomeText'); // Verify the home greeting is visible.\n});\n`);
+    const { buildScenarioWorkflow, mapRuntimeStepsToNl } = await import('../src/console-nl.ts');
+    const wf = buildScenarioWorkflow(spec);
+    assert.equal(wf.nlSteps.length, 2);
+    assert.equal(wf.dslSteps.length, 2);
+    const mapped = mapRuntimeStepsToNl(['Reset app', 'Tap loginButton', 'Expect welcomeText visible'], wf);
+    assert.deepEqual(mapped, [undefined, 1, 2]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('run-events: scenario callback emits step-start/step-end with steps', async () => {
+  const { runScenario } = await import('../src/scenario.ts');
+  const events: any[] = [];
+  const dir = mkdtempSync(resolve(tmpdir(), 'rn-e2e-events-'));
+  try {
+    const fake = {
+      name: 'fake', start: async () => {}, stop: async () => {}, tap: async () => {}, see: async () => {}, isVisible: async () => true, getText: async () => '',
+      screenshot: async (p: string) => p,
+    } as never;
+    const steps = await runScenario({ name: 'E', fn: async (t) => { await t.tap('loginButton'); } }, fake, dir, {
+      throwOnError: false,
+      onStep: (s) => events.push({ index: s.index, name: s.name, phase: s.phase }),
+    });
+    assert.equal(steps.length, 1);
+    assert.deepEqual(events, [
+      { index: 0, name: 'Tap loginButton', phase: 'start' },
+      { index: 0, name: 'Tap loginButton', phase: 'pass' },
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -294,7 +294,7 @@ scenario('Login succeeds', async (t) => {
 | | `dismissKeyboard()` / `openDeepLink(url)` | Hide keyboard / deep link |
 | Assertions | `see(name, expected?)` / `dontSee(name)` / `assertText(name, expected)` | Visibility + text |
 | Condition waits | `waitUntil(name)` / `waitGone(name)` | Wait for appear / disappear |
-| API | `t.api.call/get/post/put/delete(...)` | Unified HTTP entrance (see 4.9) |
+| API | `t.api.call/get/post/put/delete(...)` | Unified HTTP entrance (see 4.10) |
 | Escape hatch | `UNSAFE_pause(ms)` | Discouraged fixed wait |
 
 Every verb is recorded as a step in JUnit / HTML reports; failures auto-capture a screenshot.
@@ -579,7 +579,47 @@ with dot-prefixed segments, so the framework uses `appium-home/` rather than
 > The recorder plugin is **optional**. Without it the command says so and exits;
 > everything else in the framework works unchanged.
 
-### 4.8 Organizing scenarios by feature
+### 4.8 QA Console — a local web UI (`npm run console`)
+
+A local, single-page console for browsing the app test project and running tests
+with live progress:
+
+```bash
+E2E_ROOT=../my-app-tests npm run console
+# → QA Console: http://127.0.0.1:7070/   (opens in your browser)
+```
+
+| Flag | Meaning |
+|---|---|
+| `--port <n>` | Preferred port (default 7070; the next free one is used when busy) |
+| `--no-open` | Do not auto-open the browser |
+
+**What it shows:** Apps · Devices (+ health) · Features · Scenarios · Locators ·
+Checks (Node, project, locators, duplicate/locator validation).
+
+**What you can do:**
+
+- **Overview** — apps/devices/health, validation checks and copyable quick commands
+- **Scenarios** — filter by feature/tag; expand a scenario to see its **natural-language workflow**
+  (from the sibling `*.nl.md`) and the generated DSL steps; run one scenario or all matching ones on
+  the selected device(s) (reset / trace / repeat-per-device / retry / timeout options)
+- **Locators** — grouped by page, searchable; copy a `t.tap('name')` snippet
+- **Live Run** — the running scenario's **NL workflow highlights the active step**
+  (○ pending → ▶ running → ✓ passed / ✗ failed), with a **screenshot per step**, durations,
+  error text, a step log, the final summary and a link to `report.html`; run history is kept and
+  can be replayed
+
+**Implementation notes:** the server binds to `127.0.0.1` only, has no dependencies beyond Node's
+built-in `http`, and streams progress via Server-Sent Events. It shares its runner with the CLI
+(`src/runner.ts`) so a console run has exactly the same semantics as `npm run test:android`
+(sharding, `--repeat-per-device`, retry, timeout, reset). The server needs a configured app test
+project (`E2E_ROOT`); no Appium server or device is required to open it — the Checks panel says
+what is missing.
+
+> Device management in the console is **read-only** (status + health). Starting/stopping
+> emulators/simulators remains a CLI/IDE task for now.
+
+### 4.9 Organizing scenarios by feature
 
 ```
 scenarios/
@@ -597,7 +637,7 @@ npm run list                                                     # scenarios by 
 npm run test:android -- --app myapp --feature myapp/login         # one feature
 ```
 
-### 4.9 API helper (test data, setup, third-party reporting)
+### 4.10 API helper (test data, setup, third-party reporting)
 
 Not everything should be driven through the UI. Use the unified API entrance `t.api`
 to retrieve test data, seed backend state, or push results to a reporting platform:
@@ -704,6 +744,7 @@ reserved: `maestro`, `detox`, `agentDevice`.
 | `npm run gen:scenarios [--check] [<file>]` | Generate scenarios from `*.nl.md` (`--check` = CI gate, `<file>` = one spec) |
 | `npm run gen:scenarios -- --bind <file>` | Confirm missing element bindings interactively |
 | `npm run record` | Record a flow by tapping it → locators + NL spec + test script (needs the recorder plugin) |
+| `npm run console` | Local web UI: browse scenarios/locators, run tests, watch live steps + screenshots |
 | `npm run validate:locators` | Validate `locators/` for duplicate names / empty strategies (**no device, no Appium**) |
 | `npm run test:android` / `test:ios` | Run tests (`--app`, `--device`, `--shards`, `--repeat-per-device`, `--feature`, `--tag`, `--filter`, `--retry N`, `--timeout`, `--reset`, `--trace`, `--record`) |
 | `npm run test:android -- --dry-run` | Preview matching scenarios without running |

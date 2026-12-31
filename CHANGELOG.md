@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `npm run console`: a local, single-page QA Console (Node `http` + SSE, no new deps) to browse apps/devices/scenarios/locators, run tests with the same semantics as the CLI, and watch **live step progress with per-step screenshots and NL workflow highlighting**. Includes a `--port` option (default 7070) and `--no-open`. The execution core is extracted into `src/runner.ts` and shared with `cli.ts run`; `runScenario` gained an `onStep` live callback.
+
+### Added
 - `npm run validate:locators`: validate the app project's `locators/` without a device or Appium — duplicate logical names (with the defining files), empty strategies, invalid strategy kinds and malformed names. `--json` for CI, `--install-hook` to add a pre-commit hook in the app project.
 
 ## [0.6.0] - 2026-12-31
