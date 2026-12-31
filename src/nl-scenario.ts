@@ -155,6 +155,8 @@ export function detectVerb(step: string): { method: string; value?: string } {
     ?? s.match(/^(?:type|input|enter)\s+["'`](.*?)["'`]\s+(?:in|into)\s+(.*)$/i);
   if (typeM) return { method: 'type', value: typeM[1].trim() };
   if (/\b(tap|click|press|select|open|choose)\b/i.test(s)) return { method: 'tap' };
+  const swipeM = s.match(/\b(?:swipe|scroll)\s+(up|down|left|right)\b/i);
+  if (swipeM) return { method: 'swipe', value: swipeM[1].toLowerCase() };
   if (/\b(scroll|swipe)\b/i.test(s)) return { method: 'scrollUntilVisible' };
   if (/\bwait\b/i.test(s)) return { method: 'waitUntil' };
   if (/\b(restart|relaunch)\b/i.test(s)) return { method: 'restartApp' };
@@ -184,25 +186,28 @@ export function generateScenarioCode(
   for (const step of spec.steps) {
     const s = step.trim();
     const prose = stripInlineRefs(s);
-    const name = resolveBinding(s, locked, spec.elementMap);
+    // Gesture/back/reset steps act on the screen, not on a logical element — no binding needed
+    const noElementVerb = /^(swipe|scroll|go back|back|reset|restart)\b/i.test(prose);
+    const name = noElementVerb ? undefined : resolveBinding(s, locked, spec.elementMap);
 
-    if (!name) {
+    if (!name && !noElementVerb) {
       unresolved.push(prose);
       hints[prose] = rankCandidates(prose, locators);
       body.push(`  // TODO: no confirmed element binding for: ${prose}`);
       continue;
     }
 
-    if (!locators[name]) {
+    if (name && !locators[name]) {
       unresolved.push(prose);
       hints[prose] = [];
       body.push(`  // TODO: bound element "${name}" is not defined in locators/`);
       continue;
     }
 
-    bindings[s.trim()] = name;
+    if (name) bindings[s.trim()] = name;
     const { method, value } = detectVerb(s);
     if (method === 'type') body.push(`  await t.type('${name}', ${JSON.stringify(value ?? '')}); // ${prose}`);
+    else if (method === 'swipe') body.push(`  await t.swipe('${value}'); // ${prose}`);
     else if (method === 'scrollUntilVisible') body.push(`  await t.scrollUntilVisible('${name}'); // ${prose}`);
     else if (method === 'waitUntil') body.push(`  await t.waitUntil('${name}'); // ${prose}`);
     else if (method === 'restartApp') body.push(`  await t.restartApp(); // ${prose}`);

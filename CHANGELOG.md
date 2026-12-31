@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Recorder page UX: viewport-fitted layout with scrollable element list, gesture buttons (swipe up/down/left/right, back) recorded as `t.swipe(dir)` / `t.back()`, and the browser window closes automatically after "Stop & generate".
+
+### Changed
 - `appium:start` now always uses the project-local `appium-home/` (no dot prefix — avoids both `~/.cache` EPERM and the recorder page 404), and checks `appium plugin/driver list --installed --json` before installing so repeated starts are clean and idempotent.
 
 ### Fixed

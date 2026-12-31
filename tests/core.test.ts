@@ -441,3 +441,31 @@ test('record-server: buildSelector produces valid WebdriverIO selectors', async 
   assert.equal(buildSelector('accessibility id', '学生'), '~学生');
   assert.equal(buildSelector('id', 'login-button-1'), 'id=login-button-1');
 });
+
+test('recorder-steps: gestures map to correct swipe direction and NL prose', async () => {
+  const { convertRecording, renderNlMarkdown, gestureDirection } = await import('../src/recorder-steps.ts');
+  const { parseNlSpec, generateScenarioCode } = await import('../src/nl-scenario.ts');
+  const actions = [{
+    type: 'pointer',
+    actions: [
+      { type: 'pointerMove', duration: 0, x: 540, y: 1800 },
+      { type: 'pointerDown', button: 0 },
+      { type: 'pointerMove', duration: 400, x: 540, y: 600 },
+      { type: 'pointerUp', button: 0 },
+    ],
+  }];
+  assert.equal(gestureDirection(actions), 'up');
+  const steps = [
+    { n: 1, t: 'x', action: 'gesture', actions },
+    { n: 2, t: 'x', action: 'back' },
+  ];
+  const conv = convertRecording(steps);
+  const nl = renderNlMarkdown('Gestures', 'myapp', [], conv);
+  assert.match(nl, /Swipe up\./);
+  assert.match(nl, /Go back\./);
+  const spec = parseNlSpec(nl, 'fb');
+  const { code, unresolved } = generateScenarioCode(spec, conv.locators, '#framework/scenario.ts', {});
+  assert.equal(unresolved.length, 0);
+  assert.match(code, /await t\.swipe\('up'\)/);
+  assert.match(code, /await t\.back\(\)/);
+});

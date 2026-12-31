@@ -172,26 +172,36 @@ function renderPage(
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>rn-e2e Recorder</title>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
-  header { padding: .6rem 1rem; background: #1d1d1f; display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
+  html, body { height: 100%; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #eee;
+         display: flex; flex-direction: column; overflow: hidden; }
+  header { flex: 0 0 auto; padding: .5rem .9rem; background: #1d1d1f; display: flex;
+           gap: .6rem; align-items: center; flex-wrap: wrap; border-bottom: 1px solid #333; }
   button { font-family: inherit; }
-  .ctrl { padding: .45rem .9rem; border-radius: 6px; border: 0; cursor: pointer; font-weight: 600; }
+  .ctrl { padding: .4rem .8rem; border-radius: 6px; border: 0; cursor: pointer; font-weight: 600; }
   #stop { background: #d33; color: #fff; }
   #refresh { background: #3a3a3c; color: #eee; }
   #status { font-size: .85rem; opacity: .85; }
   #hint { font-size: .85rem; color: #7fe0a0; margin-left: auto; }
   #steps { font-size: .9rem; font-weight: 700; color: #ffd166; }
-  #stage { position: relative; display: inline-block; margin: 1rem; }
-  #shot { display: block; width: 420px; height: auto; }
+  #main { flex: 1 1 auto; display: flex; min-height: 0; }
+  #canvas { flex: 1 1 auto; overflow: auto; padding: .8rem; }
+  #stage { position: relative; display: inline-block; }
+  #shot { display: block; width: 360px; height: auto; }
   .el { position: absolute; margin: 0; padding: 0; border: 2px solid #32cd7a;
         background: rgba(50,205,122,.35); border-radius: 4px; cursor: pointer;
         color: #fff; font-weight: 800; font-size: 13px; text-shadow: 0 1px 2px #000;
         box-sizing: border-box; overflow: hidden; }
   .el:hover { background: rgba(50,205,122,.75); }
   .el.editable { border-color: #5a96f0; background: rgba(90,150,240,.4); }
-  #side { position: fixed; right: 0; top: 0; width: 320px; height: 100%; overflow: auto;
-          background: #1d1d1f; padding: .8rem; font-size: .82rem; box-sizing: border-box; }
+  #side { flex: 0 0 320px; overflow-y: auto; background: #1d1d1f; padding: .8rem;
+          font-size: .82rem; box-sizing: border-box; border-left: 1px solid #333; }
   #side h3 { margin: .3rem 0 .6rem; font-size: .95rem; }
+  .gestures { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .7rem; }
+  .gesture { padding: .35rem .6rem; border-radius: 5px; border: 1px solid #c98a2e;
+             background: #3a2b12; color: #ffe4b5; cursor: pointer; font-weight: 600; }
+  .gesture:hover { background: #5a421c; }
+  .section { font-size: .78rem; color: #999; margin: .6rem 0 .3rem; text-transform: uppercase; letter-spacing: .04em; }
   .row { margin-bottom: .35rem; }
   .act { display: block; width: 100%; text-align: left; padding: .4rem .5rem; border-radius: 5px;
          border: 1px solid #32cd7a; background: #183a2a; color: #dfffe9; cursor: pointer; }
@@ -208,13 +218,26 @@ function renderPage(
   <span id="hint">Click a green number / button to record an action →</span>
   <span id="steps">Actions recorded: ${recordedCount}</span>
 </header>
-<div id="stage">
-  <img id="shot" alt="device screen">
-  ${overlays}
-</div>
-<div id="side">
-  <h3>Actions (click to record)</h3>
-  ${listButtons || '<div id="none">No tappable elements found. Press Refresh screen.</div>'}
+<div id="main">
+  <div id="canvas">
+    <div id="stage">
+      <img id="shot" alt="device screen">
+      ${overlays}
+    </div>
+  </div>
+  <div id="side">
+    <h3>Actions (click to record)</h3>
+    <div class="section">Gestures</div>
+    <div class="gestures">
+      <button type="button" class="gesture" data-dir="up">Swipe up ↓</button>
+      <button type="button" class="gesture" data-dir="down">Swipe down ↑</button>
+      <button type="button" class="gesture" data-dir="left">Swipe left ←</button>
+      <button type="button" class="gesture" data-dir="right">Swipe right →</button>
+      <button type="button" class="gesture" data-dir="back">Back</button>
+    </div>
+    <div class="section">Elements on screen</div>
+    ${listButtons || '<div id="none">No tappable elements found. Press Refresh screen.</div>'}
+  </div>
 </div>
 <script>
 let busy = false;
@@ -245,13 +268,31 @@ function runAction(el) {
   perform();
 }
 document.querySelectorAll('.el, .act').forEach(el => { el.onclick = () => runAction(el); });
+document.querySelectorAll('.gesture').forEach(el => {
+  el.onclick = () => {
+    busy = true;
+    const dir = el.dataset.dir;
+    fetch(dir === 'back' ? '/back' : '/swipe', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ direction: dir })
+    }).then(r => r.json()).then(res => {
+      if (!res || !res.ok) throw new Error((res && res.error) || 'gesture failed');
+      document.getElementById('status').textContent = dir === 'back' ? 'Back' : 'Swiped ' + dir;
+      location.reload();
+    }).catch(e => { busy = false; document.getElementById('status').textContent = 'Error: ' + e.message; });
+  };
+});
 document.getElementById('refresh').onclick = () => location.reload();
 document.getElementById('stop').onclick = async () => {
-  document.getElementById('status').textContent = 'Recording stopped — generating files…';
+  const status = document.getElementById('status');
+  status.textContent = 'Recording stopped — generating files…';
+  busy = true;
   const res = await fetch('/stop', { method: 'POST' });
   const body = await res.json();
-  if (!res.ok || !body.ok) throw new Error((body && body.error) || 'stop failed');
-  document.getElementById('status').textContent = 'Done — check the terminal for generated files.';
+  if (!res.ok || !body.ok) { busy = false; throw new Error((body && body.error) || 'stop failed'); }
+  status.textContent = 'Done — check the terminal for generated files.';
+  // Close the auto-opened recorder window/tab
+  setTimeout(() => window.close(), 300);
 };
 // Auto-refresh so actions on the emulator stay visible on screen
 setInterval(() => { if (!busy && document.visibilityState === 'visible') location.reload(); }, 2000);
@@ -307,6 +348,27 @@ export class RecordServer {
     await new Promise<void>((resolve) => this.server.close(() => resolve()));
   }
 
+  /** Perform a directional swipe through Appium's W3C actions. */
+  private async performSwipe(direction: 'up' | 'down' | 'left' | 'right'): Promise<void> {
+    const { width, height } = pngDimensions(await this.screenshotBase64());
+    const cx = Math.round(width / 2);
+    const cy = Math.round(height / 2);
+    const dx = direction === 'left' ? -width * 0.35 : direction === 'right' ? width * 0.35 : 0;
+    const dy = direction === 'up' ? -height * 0.35 : direction === 'down' ? height * 0.35 : 0;
+    await this.client.performActions([{
+      type: 'pointer',
+      id: 'finger1',
+      parameters: { pointerType: 'touch' },
+      actions: [
+        { type: 'pointerMove', duration: 0, x: cx, y: cy },
+        { type: 'pointerDown', button: 0 },
+        { type: 'pointerMove', duration: 400, x: Math.round(cx + dx), y: Math.round(cy + dy) },
+        { type: 'pointerUp', button: 0 },
+      ],
+    }]);
+    await this.client.releaseActions();
+  }
+
   /** Refresh the element list from the live screen. */
   async refresh(): Promise<RecordElement[]> {
     const xml = await this.client.getPageSource();
@@ -353,6 +415,27 @@ export class RecordServer {
           else setTimeout(() => this.options.onStop(), 400);
         };
         signal();
+        return;
+      }
+      if (req.method === 'POST' && (url === '/swipe' || url === '/back')) {
+        const body = await readBody(req);
+        const payload = body ? (JSON.parse(body) as { direction?: string }) : {};
+        this.busy++;
+        try {
+          if (url === '/back') {
+            await this.client.back();
+            this.status = 'Back';
+          } else {
+            const dir = (payload.direction ?? 'down') as 'up' | 'down' | 'left' | 'right';
+            await this.performSwipe(dir);
+            this.status = `Swiped ${dir}`;
+          }
+          this.recordedCount++;
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true }));
+        } finally {
+          this.busy--;
+        }
         return;
       }
       if (req.method === 'POST' && (url === '/tap' || url === '/type')) {

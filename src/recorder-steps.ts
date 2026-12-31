@@ -181,6 +181,24 @@ function labelOf(step: RecordedStep): string | undefined {
   return undefined;
 }
 
+/** Infer swipe direction from a recorded W3C `performActions` payload. */
+export function gestureDirection(actions: unknown): 'up' | 'down' | 'left' | 'right' {
+  try {
+    const list = Array.isArray(actions) ? actions : [];
+    for (const src of list) {
+      const a = src as { actions?: Array<{ type: string; x?: number; y?: number }> };
+      const moves = (a.actions ?? []).filter((m) => m.type === 'pointerMove' && typeof m.x === 'number' && typeof m.y === 'number');
+      if (moves.length >= 2) {
+        const dy = (moves.at(-1)?.y ?? 0) - (moves[0].y ?? 0);
+        const dx = (moves.at(-1)?.x ?? 0) - (moves[0].x ?? 0);
+        if (Math.abs(dy) >= Math.abs(dx)) return dy < 0 ? 'up' : 'down';
+        return dx < 0 ? 'left' : 'right';
+      }
+    }
+  } catch { /* fall back */ }
+  return 'down';
+}
+
 /**
  * Convert recorded steps into named elements, locator entries, DSL calls and prose.
  */
@@ -274,11 +292,20 @@ export function convertRecording(steps: RecordedStep[]): RecordingConversion {
           prose: `Verify {{${named?.name ?? 'unknownElement'}}} is visible.`,
         });
         break;
-      case 'gesture':
+      case 'gesture': {
+        const dir = gestureDirection(step.actions);
         bound.push({
           step,
-          call: `await t.swipe('down');`,
-          prose: 'Swipe down.',
+          call: `await t.swipe('${dir}');`,
+          prose: `Swipe ${dir}.`,
+        });
+        break;
+      }
+      case 'back':
+        bound.push({
+          step,
+          call: `await t.back();`,
+          prose: 'Go back.',
         });
         break;
       case 'keys':
