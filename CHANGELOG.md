@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `appium:start` now always uses the project-local `appium-home/` (no dot prefix — avoids both `~/.cache` EPERM and the recorder page 404), and checks `appium plugin/driver list --installed --json` before installing so repeated starts are clean and idempotent.
+
 ### Fixed
 - The Appium recorder plugin's recordings page (`/recorder/`) returned 404: Express' `send` refuses paths with dot-prefixed segments, so the framework's local Appium home moved from `.appium-home/` to `appium-home/`. `appium:start` now also forwards `--plugin-*` flags (e.g. `--plugin-recorder-ui`).
 

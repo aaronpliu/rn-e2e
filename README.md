@@ -492,8 +492,7 @@ Instead of writing anything, a QA can **perform the flow on the device** and let
 framework turn it into a test script.
 
 ```bash
-# 1) Install + start Appium with the recorder plugin (one-time):
-npm run appium:install:recorder
+# 1) Start Appium with the recorder plugin (the script installs it if missing):
 npm run appium:start -- --port 4723 --plugins recorder --plugin-recorder-ui
 
 # 2) Start the recorder (it opens a local page with the device screen):
