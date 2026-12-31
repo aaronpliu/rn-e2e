@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `AppiumEngine.swipe()` now uses `mobile: swipeGesture` with pixel swipe-area coordinates from `mobile: viewportRect` (the installed UiAutomator2 driver removed `mobile: swipe`).
+- Recorder page sync no longer reloads the whole page: `/state` returns the screenshot + element list and updates them in place, preserving scroll position in both panels and avoiding slow full-page refreshes.
+
 ### Changed
 - Recorder page UX: viewport-fitted layout with scrollable element list, gesture buttons (swipe up/down/left/right, back) recorded as `t.swipe(dir)` / `t.back()`, and the browser window closes automatically after "Stop & generate".
 

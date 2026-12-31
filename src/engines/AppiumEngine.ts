@@ -210,7 +210,24 @@ export class AppiumEngine implements Engine {
   }
 
   async swipe(direction: 'down' | 'up' | 'left' | 'right'): Promise<void> {
-    await this.browser.executeScript('mobile: swipe', [{ direction }]);
+    // UiAutomator2 10.x / XCUITest expose `mobile: swipeGesture`, not `mobile: swipe`.
+    // Direction expresses where the finger travels: 'up' scrolls content down.
+    // UiAutomator2 10.x / XCUITest expose `mobile: swipeGesture`, which requires
+    // a swipe area in pixels when no element is given. `mobile: swipe` is gone.
+    const vp = (await this.browser.executeScript('mobile: viewportRect', [])) as
+      | { left?: number; top?: number; width: number; height: number }
+      | undefined;
+    const w = vp?.width ?? 1080;
+    const h = vp?.height ?? 2000;
+    const args = {
+      direction,
+      percent: 0.6,
+      left: Math.round((vp?.left ?? 0) + w * 0.1),
+      top: Math.round((vp?.top ?? 0) + h * 0.2),
+      width: Math.round(w * 0.8),
+      height: Math.round(h * 0.6),
+    };
+    await this.browser.executeScript('mobile: swipeGesture', [args]);
   }
 
   async back(): Promise<void> {

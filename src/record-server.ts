@@ -257,7 +257,7 @@ function runAction(el) {
     }).then(r => r.json()).then(res => {
       if (!res || !res.ok) throw new Error((res && res.error) || 'action failed');
       status.textContent = (editable ? 'Typed into ' : 'Tapped ') + id;
-      location.reload();
+      busy = false; // allow the next poll to sync immediately
     }).catch(e => { busy = false; status.textContent = 'Error: ' + e.message; });
   };
   if (editable) {
@@ -278,7 +278,7 @@ document.querySelectorAll('.gesture').forEach(el => {
     }).then(r => r.json()).then(res => {
       if (!res || !res.ok) throw new Error((res && res.error) || 'gesture failed');
       document.getElementById('status').textContent = dir === 'back' ? 'Back' : 'Swiped ' + dir;
-      location.reload();
+      busy = false;
     }).catch(e => { busy = false; document.getElementById('status').textContent = 'Error: ' + e.message; });
   };
 });
@@ -294,8 +294,63 @@ document.getElementById('stop').onclick = async () => {
   // Close the auto-opened recorder window/tab
   setTimeout(() => window.close(), 300);
 };
-// Auto-refresh so actions on the emulator stay visible on screen
-setInterval(() => { if (!busy && document.visibilityState === 'visible') location.reload(); }, 2000);
+// In-place sync: update the screenshot and element list WITHOUT reloading the
+// page, so scroll position in both panels is preserved. Only poll when idle.
+let syncing = false;
+function renderItems(items, naturalWidth, naturalHeight) {
+  const stage = document.getElementById('stage');
+  const list = document.getElementById('list');
+  stage.querySelectorAll('.el').forEach(e => e.remove());
+  list.innerHTML = '';
+  const px = (v, total) => ((v / (total || 1)) * 100).toFixed(3) + '%';
+  items.forEach((e, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'el' + (e.editable ? ' editable' : '');
+    b.style.left = px(e.x, naturalWidth);
+    b.style.top = px(e.y, naturalHeight);
+    b.style.width = px(e.w, naturalWidth);
+    b.style.height = px(e.h, naturalHeight);
+    b.dataset.id = e.id;
+    b.dataset.selector = e.selector;
+    b.dataset.strategy = e.strategy;
+    b.dataset.editable = String(e.editable);
+    b.title = e.label;
+    b.textContent = String(i + 1);
+    b.onclick = () => runAction(b);
+    stage.appendChild(b);
+    const row = document.createElement('div');
+    row.className = 'row';
+    const act = document.createElement('button');
+    act.type = 'button';
+    act.className = 'act' + (e.editable ? ' input' : '');
+    act.dataset.id = e.id;
+    act.dataset.selector = e.selector;
+    act.dataset.strategy = e.strategy;
+    act.dataset.editable = String(e.editable);
+    act.textContent = (i + 1) + '. ' + (e.editable ? 'Type into ' : 'Tap ') + (e.label || e.selector);
+    act.onclick = () => runAction(act);
+    row.appendChild(act);
+    list.appendChild(row);
+  });
+}
+setInterval(async () => {
+  if (busy || syncing || document.visibilityState !== 'visible') return;
+  syncing = true;
+  try {
+    const r = await fetch('/state');
+    if (!r.ok) return;
+    const d = await r.json();
+    const img = document.getElementById('shot');
+    const w = img.naturalWidth || 1080, h = img.naturalHeight || 2400;
+    const src = 'data:image/png;base64,' + d.shot;
+    if (img.src !== src) img.src = src;
+    document.getElementById('status').textContent = d.status;
+    document.getElementById('steps').textContent = 'Actions recorded: ' + d.recordedCount;
+    renderItems(d.elements || [], w, h);
+  } catch { /* ignore transient polling errors */ }
+  finally { syncing = false; }
+}, 3000);
 </script>
 </body></html>`;
 }
@@ -394,6 +449,13 @@ export class RecordServer {
         );
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(html);
+        return;
+      }
+      if (req.method === 'GET' && url === '/state') {
+        await this.refresh();
+        const shot = await this.screenshotBase64();
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ shot, elements: this.elements, status: this.status, recordedCount: this.recordedCount }));
         return;
       }
       if (req.method === 'GET' && url === '/screenshot') {
