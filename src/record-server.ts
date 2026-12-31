@@ -35,6 +35,17 @@ export interface RecordServerOptions {
   onClose?: () => void;
 }
 
+/** Read PNG width/height from the IHDR chunk (no image library needed). */
+function pngDimensions(base64: string): { width: number; height: number } {
+  try {
+    const buf = Buffer.from(base64, 'base64');
+    if (buf.toString('ascii', 1, 4) === 'PNG') {
+      return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+    }
+  } catch { /* ignore */ }
+  return { width: 1080, height: 2400 };
+}
+
 /** Read an XML attribute (single or double quoted). */
 function attrOf(tag: string, name: string): string {
   const v =
@@ -125,10 +136,13 @@ export function parseTappableElements(xml: string, platform: 'android' | 'ios'):
 }
 
 /** HTML page: the screenshot plus tappable overlays. */
-function renderPage(elements: RecordElement[], status: string): string {
+function renderPage(elements: RecordElement[], status: string, naturalWidth: number, naturalHeight: number, recordedCount: number): string {
+  const px = (v: number, total: number) => ((v / (total || 1)) * 100).toFixed(3) + '%';
   const overlays = elements
     .map((e) => {
-      const style = `left:${e.x}px;top:${e.y}px;width:${e.w}px;height:${e.h}px;`;
+      const style =
+        `left:${px(e.x, naturalWidth)};top:${px(e.y, naturalHeight)};` +
+        `width:${px(e.w, naturalWidth)};height:${px(e.h, naturalHeight)};`;
       const cls = e.editable ? 'el editable' : 'el';
       return `<div class="${cls}" style="${style}" data-id="${e.id}" data-selector="${escapeAttr(e.selector)}" data-strategy="${e.strategy}" data-editable="${e.editable}" title="${escapeAttr(e.label)}"></div>`;
     })
@@ -145,11 +159,14 @@ function renderPage(elements: RecordElement[], status: string): string {
   #refresh { background: #3a3a3c; color: #eee; }
   #status { font-size: .85rem; opacity: .8; }
   #hint { font-size: .85rem; color: #7fe0a0; margin-left: auto; }
+  #steps { font-size: .85rem; font-weight: 700; color: #ffd166; margin-left: .8rem; }
   #stage { position: relative; display: inline-block; margin: 1rem; }
-  #shot { display: block; max-width: 100%; }
-  .el { position: absolute; border: 2px solid rgba(80,200,120,.85); background: rgba(80,200,120,.18); border-radius: 3px; cursor: pointer; }
-  .el:hover { background: rgba(80,200,120,.45); }
-  .el.editable { border-color: rgba(90,150,240,.9); background: rgba(90,150,240,.18); }
+  /* Fixed display width in CSS pixels; the screenshot fills #stage and overlays
+     are positioned in % of the device's natural width/height, so they ALWAYS align. */
+  #shot { display: block; width: 420px; height: auto; }
+  .el { position: absolute; border: 2px solid #32cd7a; background: rgba(50,205,122,.28); border-radius: 3px; cursor: pointer; box-sizing: border-box; }
+  .el:hover { background: rgba(50,205,122,.6); }
+  .el.editable { border-color: #5a96f0; background: rgba(90,150,240,.28); }
   #side { position: fixed; right: 0; top: 0; width: 280px; height: 100%; overflow: auto; background: #1d1d1f; padding: 1rem; font-size: .8rem; }
   #side div { padding: .2rem 0; border-bottom: 1px solid #333; word-break: break-all; }
 </style></head>
@@ -159,6 +176,7 @@ function renderPage(elements: RecordElement[], status: string): string {
   <button id="stop">Stop &amp; generate</button>
   <span id="status">${escapeHtml(status)}</span>
   <span id="hint">Tap a green box to perform an action →</span>
+  <span id="steps">Actions recorded: ${recordedCount}</span>
 </header>
 <div id="stage">
   <img id="shot" alt="device screen">
@@ -184,14 +202,6 @@ document.getElementById('stop').onclick = async () => {
 // Auto-refresh so actions performed directly on the emulator stay in sync
 let busy = false;
 setInterval(() => { if (!busy && document.visibilityState === 'visible') location.reload(); }, 3000);
-document.getElementById('shot').onload = async () => {
-  const img = document.getElementById('shot');
-  const scale = img.clientWidth / (img.naturalWidth || img.clientWidth);
-  document.querySelectorAll('.el').forEach(el => {
-    el.style.transformOrigin = 'top left';
-    el.style.transform = 'scale(' + scale + ')';
-  });
-};
 document.querySelectorAll('.el').forEach(el => {
   el.onclick = async () => {
     const id = el.dataset.id;
@@ -244,6 +254,7 @@ export class RecordServer {
   private status = 'Recording…';
   private busy = 0;
   private stopping = false;
+  private recordedCount = 0;
   /** Port the server listens on (0 = random). */
   port = 0;
 
@@ -292,7 +303,8 @@ export class RecordServer {
       if (req.method === 'GET' && (url === '/' || url === '/index.html')) {
         await this.refresh();
         const shot = await this.screenshotBase64();
-        const html = renderPage(this.elements, this.status).replace(
+        const { width, height } = pngDimensions(shot);
+        const html = renderPage(this.elements, this.status, width, height, this.recordedCount).replace(
           '<img id="shot" alt="device screen">',
           `<img id="shot" alt="device screen" src="data:image/png;base64,${shot}">`,
         );
@@ -342,6 +354,7 @@ export class RecordServer {
             await el.setValue(payload.text ?? '');
             this.status = `Typed into ${payload.selector}`;
           }
+          this.recordedCount++;
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: true }));
         } finally {
