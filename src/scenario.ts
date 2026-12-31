@@ -224,7 +224,9 @@ export async function runScenario(
       await action();
       const vEnd = videoOffset();
       let screenshot: string | undefined;
-      if (trace) {
+      if (trace || options.onStep) {
+        // Post-step screenshot: the state the step produced (the console shows it
+        // as the step's result; --trace uses the same file in the HTML report).
         const shot = `${artifactDir}/${def.name.replace(/\s+/g, '-')}-${stepIndex}-ok.png`;
         try {
           screenshot = await engine.screenshot(shot);

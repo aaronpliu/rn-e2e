@@ -101,6 +101,7 @@ export class AppiumEngine implements Engine {
   async restartApp(): Promise<void> {
     await this.browser.terminateApp(this.appId);
     await this.browser.activateApp(this.appId);
+    await this.waitForAppRendered();
   }
 
   async resetApp(): Promise<void> {
@@ -109,6 +110,39 @@ export class AppiumEngine implements Engine {
       await this.browser.executeScript('mobile: clearApp', [{ appId: this.appId }]);
     }
     await this.browser.activateApp(this.appId);
+    await this.waitForAppRendered();
+  }
+
+  /**
+   * Give the app a moment to render its first screen after a (re)launch, so the
+   * post-step screenshot (and a following `see`) shows the launched app instead
+   * of a blank / splash frame.
+   */
+  private async waitForAppRendered(timeoutMs = 15000): Promise<void> {
+    // After terminate + activate the page source can still describe the OLD screen
+    // (or a brief launcher flash) before the splash. So: remember the pre-launch
+    // tree, wait until the app has actually left that state, then wait until a
+    // rendered, text-bearing first screen (different from the pre-launch tree) is back.
+    const deadline = Date.now() + timeoutMs;
+    let baseline = '';
+    try { baseline = await this.browser.getPageSource(); } catch { /* ignore */ }
+    let left = false;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 200));
+      try {
+        const source = await this.browser.getPageSource();
+        if (!left) {
+          // the launcher / splash / a different screen → we left the old state
+          if (source !== baseline) left = true;
+          continue;
+        }
+        const hasText = /text="[^"]+"|content-desc="[^"]+"/.test(source);
+        if (hasText && source.length > 15000 && source !== baseline) {
+          await new Promise((r) => setTimeout(r, 300));
+          return;
+        }
+      } catch { /* keep polling */ }
+    }
   }
 
   /** Convert a strategy into a single WebdriverIO selector argument */

@@ -33,6 +33,8 @@ export interface StepStartEvent {
   name: string;
   /** Screenshot taken just before the step ran (artifact path) */
   screenshot?: string;
+  /** Alias of `screenshot` — the before-state image of this step */
+  before?: string;
   /** Matching NL workflow step index (1-based), when the scenario has a *.nl.md */
   nlStep?: number;
 }
@@ -45,6 +47,8 @@ export interface StepEndEvent {
   step: StepResult;
   /** Screenshot taken after the step (artifact path) */
   screenshot?: string;
+  /** Alias of `screenshot` — the after-state image of this step */
+  after?: string;
   /** Matching NL workflow step index (1-based), when the scenario has a *.nl.md */
   nlStep?: number;
 }

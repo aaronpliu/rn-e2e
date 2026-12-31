@@ -77,7 +77,10 @@ export function RENDER_CONSOLE_HTML(): string {
   .steprow.passed { border-color:#1e4a33; }
   .steprow .nm { font-weight:600; }
   .steprow .meta { font-size:.75rem; color:var(--muted); }
-  .steprow img { max-width:180px; border:1px solid var(--line); border-radius:4px; margin-top:.3rem; display:block; }
+  .steprow .shots { display:flex; gap:.4rem; flex-wrap:wrap; margin-top:.3rem; }
+  .steprow .shots figure { margin:0; }
+  .steprow img { max-width:160px; border:1px solid var(--line); border-radius:4px; display:block; }
+  .steprow figcaption { font-size:.68rem; color:var(--muted); }
   .empty { color:var(--muted); padding:1rem 0; }
   .banner { padding:.5rem .7rem; border-radius:6px; margin-bottom:.7rem; border:1px solid var(--line); }
   .banner.bad { background:#2a1616; border-color:#6b2a2a; }
@@ -415,7 +418,7 @@ function applyEvent(e) {
       const sc = state.live.scenarios[key] || (state.live.scenarios[key] = { name: e.scenario, device: e.device, steps: [], status: 'running' });
       const i = e.index;
       if (e.type === 'step-start') {
-        sc.steps[i] = { name: e.name, status: 'running', screenshot: e.screenshot, nlStep: e.nlStep };
+        sc.steps[i] = { name: e.name, status: 'running', screenshot: e.screenshot, before: e.before || e.screenshot, nlStep: e.nlStep };
       } else {
         const prev = sc.steps[i] || {};
         sc.steps[i] = {
@@ -423,6 +426,8 @@ function applyEvent(e) {
           durationMs: e.step ? e.step.durationMs : undefined,
           error: e.step ? e.step.error : undefined,
           screenshot: e.screenshot || prev.screenshot,
+          before: prev.before,
+          after: e.after || e.screenshot,
           nlStep: e.nlStep !== undefined ? e.nlStep : prev.nlStep,
         };
       }
@@ -435,6 +440,8 @@ function applyEvent(e) {
       sc.steps = (e.result.steps || []).map((s, i) => ({
         name: s.name, status: s.status, durationMs: s.durationMs, error: s.error,
         screenshot: s.screenshot || (prev[i] && prev[i].screenshot),
+        before: prev[i] && prev[i].before,
+        after: s.screenshot || (prev[i] && prev[i].after),
         nlStep: prev[i] && prev[i].nlStep !== undefined ? prev[i].nlStep : undefined,
       }));
     } else if (e.type === 'run-end') {
@@ -492,8 +499,10 @@ function renderLive() {
         '<span class="nm">' + esc(st.name) + '</span>' +
         (st.durationMs !== undefined ? '<span class="meta">' + (st.durationMs / 1000).toFixed(1) + 's</span>' : '') + '</div>' +
         (st.error ? '<div class="meta" style="color:#ffb3b3">' + esc(st.error) + '</div>' : '') +
-        (st.screenshot ? '<img src="/api/artifact/' + encodeURIComponent(relToArtifacts(st.screenshot)) + '" alt="step screenshot">' : '') +
-        '</div>';
+        '<div class="shots">' +
+        (st.before ? '<figure><img src="/api/artifact/' + encodeURIComponent(relToArtifacts(st.before)) + '" alt="before step"><figcaption>before</figcaption></figure>' : '') +
+        (st.after || st.screenshot ? '<figure><img src="/api/artifact/' + encodeURIComponent(relToArtifacts(st.after || st.screenshot)) + '" alt="after step"><figcaption>after</figcaption></figure>' : '') +
+        '</div></div>';
     }).join('') + '</div></div></div>';
   }
   if (scenarios.length === 0) {

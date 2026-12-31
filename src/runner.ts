@@ -291,10 +291,10 @@ export async function runScenarios(options: RunScenariosOptions): Promise<RunSce
                   ? (st) => {
                       if (st.phase === 'start') {
                         const nlStep = mapNlForStart(st.index, st.name);
-                        emit({ type: 'step-start', runId, scenario: def.name, device: device.name, index: st.index, name: st.name, screenshot: st.screenshot, nlStep });
+                        emit({ type: 'step-start', runId, scenario: def.name, device: device.name, index: st.index, name: st.name, screenshot: st.screenshot, before: st.screenshot, nlStep });
                       } else {
                         const nlStep = nlByStepIndex.get(st.index);
-                        emit({ type: 'step-end', runId, scenario: def.name, device: device.name, index: st.index, step: st.step!, screenshot: st.screenshot, nlStep });
+                        emit({ type: 'step-end', runId, scenario: def.name, device: device.name, index: st.index, step: st.step!, screenshot: st.screenshot, after: st.screenshot, nlStep });
                       }
                     }
                   : undefined,
