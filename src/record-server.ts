@@ -236,7 +236,8 @@ function renderPage(
       <button type="button" class="gesture" data-dir="back">Back</button>
     </div>
     <div class="section">Elements on screen</div>
-    ${listButtons || '<div id="none">No tappable elements found. Press Refresh screen.</div>'}
+    <div id="list">${listButtons}</div>
+    <div id="none" style="display:${listButtons ? 'none' : 'block'}">No tappable elements found. Press Refresh screen.</div>
   </div>
 </div>
 <script>
@@ -300,6 +301,7 @@ let syncing = false;
 function renderItems(items, naturalWidth, naturalHeight) {
   const stage = document.getElementById('stage');
   const list = document.getElementById('list');
+  if (!stage || !list) return;
   stage.querySelectorAll('.el').forEach(e => e.remove());
   list.innerHTML = '';
   const px = (v, total) => ((v / (total || 1)) * 100).toFixed(3) + '%';
@@ -342,12 +344,14 @@ setInterval(async () => {
     if (!r.ok) return;
     const d = await r.json();
     const img = document.getElementById('shot');
-    const w = img.naturalWidth || 1080, h = img.naturalHeight || 2400;
+    const w = d.width || img.naturalWidth || 1080;
+    const h = d.height || img.naturalHeight || 2400;
+    // Rebuild overlays using authoritative dimensions first, then update the image
+    renderItems(d.elements || [], w, h);
     const src = 'data:image/png;base64,' + d.shot;
     if (img.src !== src) img.src = src;
     document.getElementById('status').textContent = d.status;
     document.getElementById('steps').textContent = 'Actions recorded: ' + d.recordedCount;
-    renderItems(d.elements || [], w, h);
   } catch { /* ignore transient polling errors */ }
   finally { syncing = false; }
 }, 3000);
@@ -455,7 +459,11 @@ export class RecordServer {
         await this.refresh();
         const shot = await this.screenshotBase64();
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ shot, elements: this.elements, status: this.status, recordedCount: this.recordedCount }));
+        const { width, height } = pngDimensions(shot);
+        res.end(JSON.stringify({
+          shot, width, height,
+          elements: this.elements, status: this.status, recordedCount: this.recordedCount,
+        }));
         return;
       }
       if (req.method === 'GET' && url === '/screenshot') {
