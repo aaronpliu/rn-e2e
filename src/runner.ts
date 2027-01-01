@@ -54,6 +54,31 @@ export async function loadScenarios(root = projectRoot()): Promise<ReturnType<ty
   return getScenarios();
 }
 
+export interface RunPreview {
+  app: { key: string; name: string };
+  devices: string[];
+  scenarios: Array<{ name: string; feature?: string; tags: string[] }>;
+  plannedRuns: number;
+  repeatPerDevice: boolean;
+  buckets: Array<{ device: string; scenarios: string[] }>;
+}
+
+/** Dry-run preview: what a run would execute, without touching a device. */
+export function previewPlan(scenarios: ReturnType<typeof getScenarios>, deviceNames: string[], repeatPerDevice: boolean, appKey: string, filter: ScenarioFilter): RunPreview {
+  const apps = loadApps();
+  const app = apps[appKey];
+  const selected = filterScenarios(scenarios, { ...filter, appKey });
+  const buckets = shardScenarios(selected, deviceNames, repeatPerDevice);
+  return {
+    app: { key: appKey, name: app?.name ?? appKey },
+    devices: deviceNames,
+    scenarios: selected.map((s) => ({ name: s.name, feature: s.feature, tags: s.tags ?? [] })),
+    plannedRuns: repeatPerDevice ? selected.length * deviceNames.length : selected.length,
+    repeatPerDevice,
+    buckets: buckets.map((b, i) => ({ device: deviceNames[i] ?? '', scenarios: b.map((s) => s.name) })),
+  };
+}
+
 export interface RunScenariosOptions {
   appKey: string;
   /** Device names (already validated & resolved by the caller) */

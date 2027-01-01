@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Console run options now match the CLI: engine selector, video recording (`all` / `on-failure`), skip-unavailable, and a **Preview plan** button (`POST /api/preview`) that shows the exact scenario × device assignment (sharding or repeat-per-device) without touching a device.
+
 ### Added
 - `npm run clean:artifacts [-- --keep <n> | --older-than <days>] [--force]`: delete old run folders under the project's `artifacts/` (dry-run by default, shows per-run sizes).
 - CI static checks now run against a fixture app project (`tests/fixtures/sample-app`): `validate:locators` plus a real `gen:scenarios --check` (the previous NL-sync step was a no-op in the framework repo).

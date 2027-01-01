@@ -602,7 +602,9 @@ Checks (Node, project, locators, duplicate/locator validation).
 - **Overview** — apps/devices/health, validation checks and copyable quick commands
 - **Scenarios** — filter by feature/tag; expand a scenario to see its **natural-language workflow**
   (from the sibling `*.nl.md`) and the generated DSL steps; run one scenario or all matching ones on
-  the selected device(s) (reset / trace / repeat-per-device / retry / timeout options)
+  the selected device(s) (reset / trace / video record `all|on-failure` / engine / repeat-per-device /
+  skip-unavailable / retry / timeout options), plus a **Preview plan** button that shows the exact
+  scenario × device assignment before executing
 - **Locators** — grouped by page, searchable; copy a `t.tap('name')` snippet
 - **Live Run** — the running scenario's **NL workflow highlights the active step**
   (○ pending → ▶ running → ✓ passed / ✗ failed), with **before/after screenshots per step**,

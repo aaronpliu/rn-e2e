@@ -212,10 +212,16 @@ function viewScenarios() {
     '<div class="row"><label class="chk"><input type="checkbox" id="opt-reset"> reset app</label>' +
     '<label class="chk"><input type="checkbox" id="opt-trace"> trace screenshots</label>' +
     '<label class="chk"><input type="checkbox" id="opt-repeat"> repeat per device</label>' +
+    '<label class="chk"><input type="checkbox" id="opt-skip"> skip unavailable</label></div>' +
+    '<div class="row"><label class="chk"><input type="checkbox" id="opt-record"> record video</label>' +
+    '<label>video mode <select id="opt-record-mode"><option value="all">all</option><option value="on-failure">on-failure</option></select></label>' +
+    '<label>engine <select id="opt-engine"><option value="appium">appium</option><option value="vision">vision</option></select></label>' +
     '<label>retry <input type="text" id="opt-retry" value="0" style="width:42px"></label>' +
     '<label>timeout ms <input type="text" id="opt-timeout" value="0" style="width:70px"></label></div>' +
     '<div class="row" style="margin-top:.5rem"><button class="primary" id="run-filtered">Run matching scenarios</button>' +
-    '<span class="muted" id="run-msg"></span></div></div>';
+    '<button id="preview-btn">Preview plan</button>' +
+    '<span class="muted" id="run-msg"></span></div>' +
+    '<div id="preview-out" class="muted" style="margin-top:.4rem; white-space:pre-wrap; font-size:.78rem"></div></div>';
 
   return '<h2>Scenarios <span class="muted" style="font-weight:400">(' + d.scenarios.length + ')</span></h2>' +
     optForm + '<div style="margin-top:.7rem">' + (rows || '<div class="empty">No scenarios found.</div>') + '</div>';
@@ -278,6 +284,8 @@ function bindView(view) {
     });
     const rf = document.getElementById('run-filtered');
     if (rf) rf.onclick = () => runFiltered();
+    const pb = document.getElementById('preview-btn');
+    if (pb) pb.onclick = () => previewPlan();
   }
   if (view === 'locators') {
     const s = document.getElementById('loc-search');
@@ -320,6 +328,20 @@ function renderScenarioDetail(d) {
 }
 
 /* ---------- Run control ---------- */
+function runOptions() {
+  return {
+    reset: !!document.getElementById('opt-reset')?.checked,
+    trace: !!document.getElementById('opt-trace')?.checked,
+    repeatPerDevice: !!document.getElementById('opt-repeat')?.checked,
+    skipUnavailable: !!document.getElementById('opt-skip')?.checked,
+    record: !!document.getElementById('opt-record')?.checked,
+    recordMode: (document.getElementById('opt-record-mode')?.value || 'all'),
+    engineName: document.getElementById('opt-engine')?.value || 'appium',
+    retry: Number(document.getElementById('opt-retry')?.value || 0),
+    timeoutMs: Number(document.getElementById('opt-timeout')?.value || 0),
+  };
+}
+
 function selectedDevices() {
   return [...document.querySelectorAll('.dev:checked')].map(c => c.value);
 }
@@ -364,11 +386,7 @@ async function runScenario(index) {
   if (!validateSelectedDevices()) return;
   const payload = {
     appKey, deviceNames: devices, scenarioIndexes: [index],
-    reset: !!document.getElementById('opt-reset')?.checked,
-    trace: !!document.getElementById('opt-trace')?.checked,
-    retry: Number(document.getElementById('opt-retry')?.value || 0),
-    timeoutMs: Number(document.getElementById('opt-timeout')?.value || 0),
-    repeatPerDevice: !!document.getElementById('opt-repeat')?.checked,
+    ...runOptions(),
   };
   await startRun(payload);
 }
@@ -381,15 +399,30 @@ async function runFiltered() {
   const tag = document.getElementById('opt-tag')?.value?.trim() || undefined;
   const payload = {
     appKey, deviceNames: devs, featureFilter: feature, tagFilter: tag,
-    reset: !!document.getElementById('opt-reset')?.checked,
-    trace: !!document.getElementById('opt-trace')?.checked,
-    retry: Number(document.getElementById('opt-retry')?.value || 0),
-    timeoutMs: Number(document.getElementById('opt-timeout')?.value || 0),
-    repeatPerDevice: !!document.getElementById('opt-repeat')?.checked,
+    ...runOptions(),
   };
   if (devs.length === 0) { alert('Select at least one healthy device.'); return; }
   if (!validateSelectedDevices()) return;
   await startRun(payload);
+}
+
+async function previewPlan() {
+  const d = state.data;
+  const out = document.getElementById('preview-out');
+  if (!out) return;
+  const devs = selectedDevices();
+  if (devs.length === 0) { out.textContent = 'Select at least one healthy device.'; return; }
+  try {
+    const payload = {
+      appKey: document.getElementById('opt-app')?.value || d.apps[0]?.key,
+      deviceNames: devs, featureFilter: document.getElementById('opt-feature')?.value || undefined,
+      tagFilter: document.getElementById('opt-tag')?.value?.trim() || undefined,
+      ...runOptions(),
+    };
+    const p = await api('/api/preview', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    out.textContent = p.plannedRuns + ' run(s) [' + (p.repeatPerDevice ? 'repeat-per-device' : 'sharded') + ']:\\n' +
+      p.buckets.map(b => '  ' + b.device + ':\\n' + (b.scenarios.length ? b.scenarios.map(s => '    • ' + s).join('\\n') : '    (none)')).join('\\n');
+  } catch (e) { out.textContent = 'error: ' + e.message; }
 }
 
 function attachEvents(runId) {

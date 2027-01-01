@@ -44,6 +44,9 @@ export interface ConsoleRunOptions {
   tagFilter?: string;
   nameFilter?: string;
   scenarioIndexes?: number[];
+  engineName?: string;
+  /** Preview the scenario × device plan without executing */
+  dryRun?: boolean;
   trace?: boolean;
   record?: boolean;
   recordMode?: 'all' | 'on-failure';
@@ -406,6 +409,21 @@ export class ConsoleServer {
         res.end(data);
         return;
       }
+      if (req.method === 'POST' && path === '/api/preview') {
+        const guard = guardStateChange(req, `127.0.0.1:${this.port}`);
+        if (guard) { sendJson(res, 403, { error: guard }); return; }
+        const body = (await readJson(req)) as ConsoleRunOptions;
+        const { previewPlan } = await import('./runner.ts');
+        const all = getScenarios();
+        const selected = Array.isArray(body.scenarioIndexes) && body.scenarioIndexes.length > 0
+          ? body.scenarioIndexes.map((i) => all[i]).filter(Boolean)
+          : all;
+        sendJson(res, 200, previewPlan(selected, body.deviceNames ?? [], body.repeatPerDevice ?? false, body.appKey, {
+          appKey: body.appKey,
+          featureFilter: body.featureFilter, tagFilter: body.tagFilter, nameFilter: body.nameFilter,
+        }));
+        return;
+      }
       if (req.method === 'POST' && path === '/api/run') {
         const guard = guardStateChange(req, `127.0.0.1:${this.port}`);
         if (guard) { sendJson(res, 403, { error: guard }); return; }
@@ -495,6 +513,7 @@ export class ConsoleServer {
           const { runScenarios } = await import('./runner.ts');
           result = await runScenarios({
             appKey: body.appKey,
+            engineName: body.engineName,
             deviceNames: body.deviceNames ?? [],
             featureFilter: body.featureFilter,
             tagFilter: body.tagFilter,
