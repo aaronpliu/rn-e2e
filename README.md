@@ -749,6 +749,7 @@ reserved: `maestro`, `detox`, `agentDevice`.
 | `npm run record` | Record a flow by tapping it → locators + NL spec + test script (needs the recorder plugin) |
 | `npm run console` | Local web UI: browse scenarios/locators, run tests, watch live steps + screenshots |
 | `npm run validate:locators` | Validate `locators/` for duplicate names / empty strategies (**no device, no Appium**) |
+| `npm run clean:artifacts [-- --keep 10 \| --older-than 14] [--force]` | Delete old run folders under `artifacts/` (dry-run unless `--force`) |
 | `npm run test:android` / `test:ios` | Run tests (`--app`, `--device`, `--shards`, `--repeat-per-device`, `--feature`, `--tag`, `--filter`, `--retry N`, `--timeout`, `--reset`, `--trace`, `--record`) |
 | `npm run test:android -- --dry-run` | Preview matching scenarios without running |
 | `npm run api` | Standalone API call (`--endpoint`, `--body`, `--param`, `--method`) |

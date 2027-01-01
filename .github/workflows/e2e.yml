@@ -18,8 +18,10 @@ jobs:
         run: npm run typecheck
       - name: Unit tests
         run: npm run test:unit
-      - name: Check NL spec / generated scenario sync
-        run: npm run gen:scenarios
+      - name: Validate fixture locators (duplicates / strategies — no device)
+        run: E2E_ROOT=tests/fixtures/sample-app npm run validate:locators
+      - name: Check NL spec / generated scenario sync (fixture project)
+        run: E2E_ROOT=tests/fixtures/sample-app npm run gen:scenarios -- --check
 
   e2e-ios-sim:
     # Only run when a repo variable E2E_APP_KEY is configured (keeps framework PRs green)

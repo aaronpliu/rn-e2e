@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `npm run clean:artifacts [-- --keep <n> | --older-than <days>] [--force]`: delete old run folders under the project's `artifacts/` (dry-run by default, shows per-run sizes).
+- CI static checks now run against a fixture app project (`tests/fixtures/sample-app`): `validate:locators` plus a real `gen:scenarios --check` (the previous NL-sync step was a no-op in the framework repo).
+
+### Changed
+- Console server hardening: state-changing routes reject cross-host/cross-origin/cross-site requests and cap request body size (64 KB).
+
+### Fixed
+- `ConsoleServer.start()` with `port: 0` now uses the OS-assigned port in its URL (previously reported port 0, breaking programmatic clients).
+
 ### Fixed
 - Console `report.html` link: the report is now served as `text/html` over a path-preserving `/artifact/<app>/<run>/…` URL, so it opens in the browser and its relative screenshot/video links resolve. `.html/.jpg/.xml/.txt` content types added.
 - `npm run console` / `npm run list` no longer crash when `config/devices.json` is missing — the console opens and reports it in the Checks panel.

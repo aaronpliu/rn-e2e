@@ -347,6 +347,75 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (command === 'clean:artifacts') {
+    // Delete old run folders under <projectRoot>/artifacts (dry-run by default).
+    //   npm run clean:artifacts                        # preview what would go
+    //   npm run clean:artifacts -- --keep 10           # keep the newest 10 runs
+    //   npm run clean:artifacts -- --older-than 14     # delete runs older than 14 days
+    //   npm run clean:artifacts -- --keep 5 --force    # actually delete
+    requireProject();
+    const { rmSync, readdirSync, statSync } = await import('node:fs');
+    const base = resolve(projectRoot(), 'artifacts');
+    if (!existsSync(base)) { console.log('No artifacts directory:', base); return; }
+    const keep = Math.max(0, Number(arg('keep', '0') ?? 0));
+    const olderThan = Math.max(0, Number(arg('older-than', '0') ?? 0));
+    const force = process.argv.includes('--force');
+
+    // Collect candidate run dirs (two levels: <app>/<runId>)
+    const cutoff = Date.now() - olderThan * 24 * 60 * 60 * 1000;
+    type Cand = { path: string; rel: string; mtime: number; bytes: number };
+    const sizeOf = (dir: string): number => {
+      let total = 0;
+      for (const e of readdirSync(dir)) {
+        const full = resolve(dir, e);
+        const st = statSync(full);
+        if (st.isDirectory()) total += sizeOf(full);
+        else total += st.size;
+      }
+      return total;
+    };
+    const cands: Cand[] = [];
+    for (const appDir of readdirSync(base)) {
+      const appPath = resolve(base, appDir);
+      if (!statSync(appPath).isDirectory()) continue;
+      for (const runDir of readdirSync(appPath)) {
+        const runPath = resolve(appPath, runDir);
+        if (!statSync(runPath).isDirectory()) continue;
+        const st = statSync(runPath);
+        cands.push({ path: runPath, rel: `${appDir}/${runDir}`, mtime: st.mtimeMs, bytes: sizeOf(runPath) });
+      }
+    }
+    const fmt = (b: number) => b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${(b / 1024).toFixed(0)} KB`;
+
+    let victims: Cand[] = [];
+    if (keep > 0) {
+      const sorted = [...cands].sort((a, b) => b.mtime - a.mtime);
+      victims = sorted.slice(keep);
+    } else if (olderThan > 0) {
+      victims = cands.filter((c) => c.mtime < cutoff);
+    } else {
+      victims = cands; // no filter: everything (rare; explicit preview)
+    }
+
+    if (victims.length === 0) {
+      console.log(`Nothing to clean (${cands.length} run(s) under ${base}).`);
+      return;
+    }
+    const bytes = victims.reduce((acc, v) => acc + v.bytes, 0);
+    for (const v of victims) console.log(`  ${v.rel}  (${fmt(v.bytes)})`);
+    if (!force) {
+      console.log(`\nDry run: ${victims.length} run(s), ${fmt(bytes)} would be removed.`);
+      console.log('Add --force to delete, and optionally --keep <n> or --older-than <days> to narrow.');
+      return;
+    }
+    for (const v of victims) {
+      try { rmSync(v.path, { recursive: true, force: true }); console.log(`removed ${v.rel}`); }
+      catch (e) { console.error(`could not remove ${v.rel}: ${e instanceof Error ? e.message : String(e)}`); }
+    }
+    console.log(`\nRemoved ${victims.length} run(s), freed ~${fmt(bytes)}.`);
+    return;
+  }
+
   if (command === 'validate:locators' || command === 'validate-locators') {
     // Validate the app project's locators/ without a device or Appium.
     //   npm run validate:locators            # fail on any problem (CI / pre-commit)
@@ -432,7 +501,7 @@ cd "${frameworkRoot}" && E2E_ROOT="${projectRoot()}" npx tsx src/cli.ts validate
   }
 
   if (command !== 'run') {
-    console.error(`Unknown command ${command}. Available: run / list / doctor / console / record / discover / locators / validate:locators / api`);
+    console.error(`Unknown command ${command}. Available: run / list / doctor / console / record / discover / locators / validate:locators / clean:artifacts / api`);
     process.exitCode = 2;
     return;
   }

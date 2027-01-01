@@ -575,3 +575,123 @@ test('run-events: scenario callback emits step-start/step-end with steps', async
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('runner: filterScenarios by app, feature, tag and name', async () => {
+  const { filterScenarios } = await import('../src/runner.ts');
+  const scenarios = [
+    { name: 'Login smoke', app: 'myapp', feature: 'myapp/login', tags: ['smoke'] },
+    { name: 'Login regression', app: 'myapp', feature: 'myapp/login', tags: ['regression'] },
+    { name: 'Checkout smoke', app: 'myapp', feature: 'myapp/checkout', tags: ['smoke'] },
+    { name: 'Other app', app: 'other', feature: 'other/login', tags: ['smoke'] },
+  ];
+  assert.equal(filterScenarios(scenarios, { appKey: 'myapp' }).length, 3);
+  assert.equal(filterScenarios(scenarios, { appKey: 'myapp', featureFilter: 'myapp/login' }).length, 2);
+  assert.equal(filterScenarios(scenarios, { appKey: 'myapp', tagFilter: 'smoke' }).length, 2);
+  assert.equal(filterScenarios(scenarios, { appKey: 'myapp', nameFilter: 'checkout' }).length, 1);
+});
+
+test('runner: shardScenarios round-robin vs repeat-per-device', async () => {
+  const { shardScenarios } = await import('../src/runner.ts');
+  const scs = ['a', 'b', 'c', 'd', 'e'];
+  const sharded = shardScenarios(scs, ['d1', 'd2'], false);
+  assert.deepEqual(sharded, [['a', 'c', 'e'], ['b', 'd']]); // each scenario once
+  assert.deepEqual(sharded.flat().sort(), [...scs].sort());
+  const matrix = shardScenarios(scs, ['d1', 'd2'], true);
+  assert.equal(matrix[0].length, 5);
+  assert.equal(matrix[1].length, 5);
+  assert.equal(matrix.flat().length, 10);
+});
+
+test('runner: isInfraError and withTimeout', async () => {
+  const { isInfraError, withTimeout } = await import('../src/runner.ts');
+  assert.equal(isInfraError('invalid session id'), true);
+  assert.equal(isInfraError('Expected element welcomeText to be visible'), false);
+  assert.equal(isInfraError('socket hang up'), true);
+  // withTimeout passes through when it resolves in time
+  assert.equal(await withTimeout(Promise.resolve(42), 1000, 'x'), 42);
+  // withTimeout rejects with the label when too slow
+  await assert.rejects(withTimeout(new Promise((r) => setTimeout(r, 500)), 10, 'Slow op'), /Slow op timed out after 10ms/);
+});
+
+test('console-server: run API emits SSE events (fake runner) and rejects a second run', async () => {
+  const { ConsoleServer } = await import('../src/console-server.ts');
+  const dir = mkdtempSync(resolve(tmpdir(), 'rn-e2e-console-srv-'));
+  const old = process.env.E2E_ROOT;
+  try {
+    mkdirSync(resolve(dir, 'config'), { recursive: true });
+    writeFileSync(resolve(dir, 'config/apps.json'), JSON.stringify({ apps: { demo: { name: 'Demo', appId: { android: 'com.example.demo', ios: 'com.example.demo' } } } }));
+    writeFileSync(resolve(dir, 'config/devices.json'), JSON.stringify({ devices: {} }));
+    process.env.E2E_ROOT = dir;
+
+    let calls: any[] = [];
+    const server = new ConsoleServer({
+      port: 0,
+      open: false,
+      _run: async (opts, emit) => {
+        calls.push(opts);
+        emit({ type: 'run-start', runId: 'r1', app: 'demo', devices: ['d'], total: 1, scenarios: [] });
+        emit({ type: 'step-start', runId: 'r1', scenario: 'S', device: 'd', index: 0, name: 'Tap loginButton', before: '/tmp/a.png' });
+        emit({ type: 'step-end', runId: 'r1', scenario: 'S', device: 'd', index: 0, step: { name: 'Tap loginButton', status: 'passed', durationMs: 1 }, screenshot: '/tmp/b.png' });
+        emit({ type: 'run-end', runId: 'r1', summary: { total: 1, passed: 1, failed: 0 }, results: [] });
+        return { runId: 'r1', artifactDir: dir, results: [], summary: { total: 1, passed: 1, failed: 0 }, report: { html: '', json: '', junit: '' }, started: true };
+      },
+    });
+    const url = await server.start();
+    const res = await fetch(url + 'api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appKey: 'demo', deviceNames: ['d'] }) });
+    assert.equal(res.status, 202);
+    const { runId } = await res.json() as { runId: string };
+    assert.ok(runId);
+    // read the SSE stream until done
+    const evRes = await fetch(url + 'api/run/' + encodeURIComponent(runId) + '/events');
+    assert.equal(evRes.status, 200);
+    const text = await evRes.text();
+    assert.match(text, /"type":"run-start"/);
+    assert.match(text, /"type":"step-start"/);
+    assert.match(text, /"type":"step-end"/);
+    assert.match(text, /"type":"run-end"/);
+    assert.ok(text.includes('"before":"/tmp/a.png"'));
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].appKey, 'demo');
+    await server.close();
+  } finally {
+    if (old === undefined) delete process.env.E2E_ROOT; else process.env.E2E_ROOT = old;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('console-server: hardening guards reject cross-host and oversized bodies', async () => {
+  const { ConsoleServer, guardStateChange } = await import('../src/console-server.ts');
+  const dir = mkdtempSync(resolve(tmpdir(), 'rn-e2e-console-guard-'));
+  const old = process.env.E2E_ROOT;
+  try {
+    mkdirSync(resolve(dir, 'config'), { recursive: true });
+    writeFileSync(resolve(dir, 'config/apps.json'), JSON.stringify({ apps: { demo: { name: 'Demo', appId: { android: 'com.demo', ios: 'com.demo' } } } }));
+    writeFileSync(resolve(dir, 'config/devices.json'), JSON.stringify({ devices: {} }));
+    process.env.E2E_ROOT = dir;
+    const server = new ConsoleServer({ port: 0, open: false, _run: async () => ({ runId: 'x', artifactDir: '', results: [], summary: { total: 0, passed: 0, failed: 0 }, report: { html: '', json: '', junit: '' }, started: true }) });
+    const url = await server.start();
+    const host = url.replace(/^http:\/\//, '').replace(/\/$/, '');
+    assert.equal(typeof host, 'string');
+
+    // guardStateChange unit behaviour
+    const fake = { headers: {} } as never;
+    assert.equal(guardStateChange({ headers: { host } } as never, host), undefined, 'same host allowed');
+    assert.match(guardStateChange({ headers: { host: 'evil.example.com' } } as never, host) ?? '', /Cross-host/);
+    assert.match(guardStateChange({ headers: { host, origin: 'http://evil.example.com' } } as never, host) ?? '', /Cross-origin/);
+    assert.match(guardStateChange({ headers: { host, 'sec-fetch-site': 'cross-site' } } as never, host) ?? '', /Cross-site/);
+
+    // POST /api/run from a cross-origin page is rejected (undici ignores a forged
+    // Host header, so simulate what a browser actually sends: an Origin header)
+    const res1 = await fetch(url + 'api/run', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://evil.example.com' }, body: '{}' });
+    assert.equal(res1.status, 403);
+
+    // oversized body → 413
+    const big = JSON.stringify({ appKey: 'demo', deviceNames: [], pad: 'x'.repeat(100_000) });
+    const res2 = await fetch(url + 'api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: big });
+    assert.equal(res2.status, 413);
+    await server.close();
+  } finally {
+    if (old === undefined) delete process.env.E2E_ROOT; else process.env.E2E_ROOT = old;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

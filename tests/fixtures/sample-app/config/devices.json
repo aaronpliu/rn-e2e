@@ -1,0 +1,5 @@
+{
+  "devices": {
+    "demo-android": { "name": "demo-android", "platform": "android", "kind": "emulator", "serial": "emulator-5554" }
+  }
+}

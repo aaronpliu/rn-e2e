@@ -162,12 +162,11 @@ export async function runScenarios(options: RunScenariosOptions): Promise<RunSce
   }
 
   // Scenario selection (all loaded specs, filtered by app/feature/tag/name)
-  const scenarioDefs = (options.scenarioDefs ?? getScenarios()).filter((s) => {
-    if (s.app && s.app !== appKey) return false;
-    if (options.featureFilter && s.feature !== options.featureFilter) return false;
-    if (options.tagFilter && !(s.tags ?? []).includes(options.tagFilter)) return false;
-    if (options.nameFilter && !s.name.toLowerCase().includes(options.nameFilter.toLowerCase())) return false;
-    return true;
+  const scenarioDefs = filterScenarios(options.scenarioDefs ?? getScenarios(), {
+    appKey,
+    featureFilter: options.featureFilter,
+    tagFilter: options.tagFilter,
+    nameFilter: options.nameFilter,
   });
 
   // Device health preflight
@@ -365,12 +364,7 @@ export async function runScenarios(options: RunScenariosOptions): Promise<RunSce
     return out;
   };
 
-  const buckets: (typeof scenarioDefs)[] = deviceNames.map(() =>
-    repeatMode ? [...scenarioDefs] : [],
-  );
-  if (!repeatMode) {
-    scenarioDefs.forEach((def, i) => buckets[i % buckets.length].push(def));
-  }
+  const buckets = shardScenarios(scenarioDefs, deviceNames, repeatMode);
   const workerResults = await Promise.all(
     deviceNames.map((name, i) => runWorker(name, buckets[i])),
   );
@@ -401,4 +395,38 @@ export async function runScenarios(options: RunScenariosOptions): Promise<RunSce
     report: { html, json, junit, ...(timeline ? { timeline } : {}) },
     started: true,
   };
+}
+
+export interface ScenarioFilter {
+  appKey: string;
+  featureFilter?: string;
+  tagFilter?: string;
+  nameFilter?: string;
+}
+
+/** Filter loaded scenarios by app key, feature, tag and name substring. */
+export function filterScenarios<T extends { app?: string; feature?: string; tags?: string[]; name: string }>(
+  scenarios: T[],
+  filter: ScenarioFilter,
+): T[] {
+  return scenarios.filter((s) => {
+    if (s.app && s.app !== filter.appKey) return false;
+    if (filter.featureFilter && s.feature !== filter.featureFilter) return false;
+    if (filter.tagFilter && !(s.tags ?? []).includes(filter.tagFilter)) return false;
+    if (filter.nameFilter && !s.name.toLowerCase().includes(filter.nameFilter.toLowerCase())) return false;
+    return true;
+  });
+}
+
+/**
+ * Split scenarios across devices.
+ *  - repeatPerDevice: every scenario goes to every device (compatibility matrix)
+ *  - otherwise: round-robin sharding — each scenario runs exactly once
+ */
+export function shardScenarios<T>(scenarios: T[], deviceNames: string[], repeatPerDevice: boolean): T[][] {
+  const buckets: T[][] = deviceNames.map(() => (repeatPerDevice ? [...scenarios] : []));
+  if (!repeatPerDevice && deviceNames.length > 0) {
+    scenarios.forEach((s, i) => buckets[i % deviceNames.length].push(s));
+  }
+  return buckets;
 }

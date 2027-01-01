@@ -113,13 +113,43 @@ function pruneRuns(): void {
   }
 }
 
-/** Safe JSON body reader. */
+/** Max accepted JSON body size (run options are tiny; anything larger is abuse). */
+const MAX_BODY_BYTES = 64 * 1024;
+
+/** Safe JSON body reader with a size limit. */
 async function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
-  for await (const c of req) chunks.push(Buffer.from(c));
+  let total = 0;
+  for await (const c of req) {
+    total += c.length;
+    if (total > MAX_BODY_BYTES) throw new Error(`Request body too large (max ${MAX_BODY_BYTES} bytes)`);
+    chunks.push(Buffer.from(c));
+  }
   const text = Buffer.concat(chunks).toString('utf-8').trim();
   if (!text) return {};
   try { return JSON.parse(text); } catch { return {}; }
+}
+
+/**
+ * Guard for state-changing requests: the browser page is same-origin, so require
+ * the Host header to be the console's own host and (when present) a same-origin
+ * Origin / same-site Sec-Fetch-Site. Blocks cross-site form posts and DNS-rebinding.
+ * Returns an error message, or undefined when the request may proceed.
+ */
+export function guardStateChange(req: IncomingMessage, consoleHost: string): string | undefined {
+  const host = req.headers.host ?? '';
+  if (host && host !== consoleHost) return `Cross-host request rejected (Host "${host}" ≠ "${consoleHost}")`;
+  const origin = req.headers.origin;
+  if (origin !== undefined && origin !== 'null') {
+    try {
+      if (new URL(origin).host !== consoleHost) return `Cross-origin request rejected (Origin "${origin}")`;
+    } catch { return `Invalid Origin header "${origin}"`; }
+  }
+  const site = req.headers['sec-fetch-site'];
+  if (typeof site === 'string' && site !== 'same-origin' && site !== 'same-site' && site !== 'none') {
+    return `Cross-site request rejected (Sec-Fetch-Site "${site}")`;
+  }
+  return undefined;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -293,8 +323,11 @@ export class ConsoleServer {
           this.server.once('listening', onListening);
           this.server.listen(port, '127.0.0.1');
         });
-        this.port = port;
-        this.url = `http://127.0.0.1:${port}/`;
+        // When port 0 was requested the OS assigns a free port — use the real one
+        const address = this.server.address();
+        const actual = typeof address === 'object' && address ? address.port : port;
+        this.port = actual;
+        this.url = `http://127.0.0.1:${actual}/`;
         return this.url;
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw err;
@@ -374,7 +407,11 @@ export class ConsoleServer {
         return;
       }
       if (req.method === 'POST' && path === '/api/run') {
-        const body = (await readJson(req)) as ConsoleRunOptions;
+        const guard = guardStateChange(req, `127.0.0.1:${this.port}`);
+        if (guard) { sendJson(res, 403, { error: guard }); return; }
+        let body: ConsoleRunOptions;
+        try { body = (await readJson(req)) as ConsoleRunOptions; }
+        catch (e) { sendJson(res, 413, { error: e instanceof Error ? e.message : String(e) }); return; }
         await this.startRun(body, res);
         return;
       }
@@ -386,6 +423,8 @@ export class ConsoleServer {
         return;
       }
       if (req.method === 'POST' && /^\/api\/run\/[^/]+\/stop$/.test(path)) {
+        const guard = guardStateChange(req, `127.0.0.1:${this.port}`);
+        if (guard) { sendJson(res, 403, { error: guard }); return; }
         const runId = decodeURIComponent(path.split('/')[3]);
         const rec = runs.get(runId);
         if (rec) rec.cancelRequested = true;

@@ -26,7 +26,8 @@
     "record": "tsx src/cli.ts record",
     "appium:install:recorder": "node scripts/appium-start.mjs --plugins recorder",
     "validate:locators": "tsx src/cli.ts validate:locators",
-    "console": "tsx src/cli.ts console"
+    "console": "tsx src/cli.ts console",
+    "clean:artifacts": "tsx src/cli.ts clean:artifacts"
   },
   "dependencies": {
     "webdriverio": "^9.12.0"

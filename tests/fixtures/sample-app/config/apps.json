@@ -1,0 +1,8 @@
+{
+  "apps": {
+    "demo": {
+      "name": "Demo",
+      "appId": { "android": "com.example.demo", "ios": "com.example.demo" }
+    }
+  }
+}

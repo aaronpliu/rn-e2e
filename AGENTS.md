@@ -34,6 +34,7 @@ an external app test project.
 - Check environment: `npm run doctor`
 - Typecheck: `npm run typecheck`
 - Validate locators (duplicates, empty strategies — no device): `npm run validate:locators` (add `-- --install-hook` in the app project to run before commit)
+- Clean old run artifacts: `npm run clean:artifacts -- --keep 10 --force` (dry-run without `--force`; also `--older-than <days>`)
 - List locators by page: `npm run locators`
 - Auto-generate page locators: `npm run discover -- --platform android --generate --page <page>` (plan only; add `--write` to apply)
 - Generate scenarios from NL specs: `npm run gen:scenarios` (deterministic, no LLM; every step needs a **confirmed** element binding); one spec only: `npm run gen:scenarios -- <file>`; confirm bindings: `npm run gen:scenarios -- --bind <file>`
