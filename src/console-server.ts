@@ -65,6 +65,42 @@ interface RunRecord {
   listeners: Set<(e: RunEvent) => void>;
 }
 
+/**
+ * Short-TTL caches for the expensive parts of /api/state:
+ *  - device health: `xcrun xctrace list devices` takes ~1.2 s on macOS
+ *  - scenario workflows (file reads/parses per scenario)
+ * `force` bypasses both (the UI's Refresh button).
+ */
+const healthCache = { at: 0, devicesKey: '', result: [] as ReturnType<typeof checkDevices> };
+const workflowCache = new Map<string, { mtimeMs: number; wf: ScenarioWorkflow | undefined }>();
+const HEALTH_TTL_MS = 20_000;
+
+function currentHealth(devices: ReturnType<typeof loadDevices>, force = false): ReturnType<typeof checkDevices> {
+  const key = JSON.stringify(Object.values(devices).map((d) => [d.name, d.platform, d.serial, d.udid]));
+  const now = Date.now();
+  if (!force && healthCache.at > 0 && healthCache.devicesKey === key && now - healthCache.at < HEALTH_TTL_MS) {
+    return healthCache.result;
+  }
+  const result = checkDevices(Object.values(devices));
+  healthCache.at = now;
+  healthCache.devicesKey = key;
+  healthCache.result = result;
+  return result;
+}
+
+function cachedWorkflow(sourceFile: string): ScenarioWorkflow | undefined {
+  try {
+    const st = statSync(sourceFile);
+    const hit = workflowCache.get(sourceFile);
+    if (hit && hit.mtimeMs === st.mtimeMs) return hit.wf;
+    const wf = buildScenarioWorkflow(sourceFile);
+    workflowCache.set(sourceFile, { mtimeMs: st.mtimeMs, wf });
+    return wf;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Keep runs in memory (the console is a local, ephemeral tool). */
 const runs = new Map<string, RunRecord>();
 const MAX_RUNS = 20;
@@ -93,7 +129,7 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 }
 
 /** Build the state payload shown in the console. */
-export async function buildConsoleState(): Promise<{
+export async function buildConsoleState(options: { force?: boolean } = {}): Promise<{
   project: { root: string };
   apps: Array<{ key: string; name: string; appId: Record<string, string>; appFile?: Record<string, string> }>;
   devices: Array<{ name: string; platform: string; kind?: string; serial?: string; udid?: string; health: { ok: boolean; reason?: string } }>;
@@ -112,7 +148,7 @@ export async function buildConsoleState(): Promise<{
 
   const deviceList = Object.values(devices);
   let health: ReturnType<typeof checkDevices> = [];
-  try { health = checkDevices(deviceList); } catch { health = []; }
+  try { health = deviceList.length > 0 ? currentHealth(devices, options.force) : []; } catch { health = []; }
 
   const scenarios = getScenarios();
   const featuresMap = new Map<string, number>();
@@ -127,9 +163,11 @@ export async function buildConsoleState(): Promise<{
     let hasNl = false;
     if (s.sourceFile) {
       try {
-        const wf = buildScenarioWorkflow(s.sourceFile);
-        steps = wf.nlSteps.length > 0 ? wf.nlSteps.map((n) => n.text) : wf.dslSteps.map((d) => d.code);
-        hasNl = wf.nlSteps.length > 0;
+        const wf = cachedWorkflow(s.sourceFile);
+        if (wf) {
+          steps = wf.nlSteps.length > 0 ? wf.nlSteps.map((n) => n.text) : wf.dslSteps.map((d) => d.code);
+          hasNl = wf.nlSteps.length > 0;
+        }
       } catch { /* ignore */ }
     }
     return { index, name: s.name, feature: s.feature, tags: s.tags ?? [], app: s.app, steps, hasNl };
@@ -206,6 +244,19 @@ export function buildScenarioDetail(index: number): {
   };
 }
 
+/** Content-Type for an artifact file (reports must open as HTML, not download). */
+export function artifactContentType(file: string): string {
+  const f = file.toLowerCase();
+  if (f.endsWith('.html') || f.endsWith('.htm')) return 'text/html; charset=utf-8';
+  if (f.endsWith('.png')) return 'image/png';
+  if (f.endsWith('.jpg') || f.endsWith('.jpeg')) return 'image/jpeg';
+  if (f.endsWith('.mp4')) return 'video/mp4';
+  if (f.endsWith('.json')) return 'application/json; charset=utf-8';
+  if (f.endsWith('.xml')) return 'application/xml; charset=utf-8';
+  if (f.endsWith('.txt') || f.endsWith('.md')) return 'text/plain; charset=utf-8';
+  return 'application/octet-stream';
+}
+
 /** Artifact path guard: only files inside the project's artifacts dir. */
 export function safeArtifactPath(root: string, relPath: string): string | undefined {
   const base = resolve(root, 'artifacts');
@@ -268,7 +319,7 @@ export class ConsoleServer {
         return;
       }
       if (req.method === 'GET' && path === '/api/state') {
-        sendJson(res, 200, await buildConsoleState());
+        sendJson(res, 200, await buildConsoleState({ force: url.searchParams.get('force') === '1' }));
         return;
       }
       if (req.method === 'GET' && path === '/api/runs') {
@@ -298,6 +349,17 @@ export class ConsoleServer {
         });
         return;
       }
+      if (req.method === 'GET' && path.startsWith('/artifact/')) {
+        // Clean path form used for links inside report.html: relative hrefs
+        // (e.g. "emulator-5554/shot.png") resolve inside the same directory.
+        const rel = decodeURIComponent(path.slice('/artifact/'.length));
+        const file = safeArtifactPath(projectRoot(), rel);
+        if (!file) { res.writeHead(404).end('not found'); return; }
+        const data = readFileSync(file);
+        res.writeHead(200, { 'Content-Type': artifactContentType(file), 'Cache-Control': 'private, max-age=60' });
+        res.end(data);
+        return;
+      }
       if (req.method === 'GET' && path.startsWith('/api/artifact/')) {
         // The path is relative to the project's artifacts/ dir, e.g.
         //   <app>/<runId>/<device>/<scenario>-0-ok.png
@@ -306,8 +368,7 @@ export class ConsoleServer {
         const file = safeArtifactPath(projectRoot(), rel);
         if (!file) { res.writeHead(404).end('not found'); return; }
         const data = readFileSync(file);
-        const ext = file.toLowerCase();
-        const type = ext.endsWith('.png') ? 'image/png' : ext.endsWith('.mp4') ? 'video/mp4' : ext.endsWith('.json') ? 'application/json' : 'application/octet-stream';
+        const type = artifactContentType(file);
         res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'private, max-age=60' });
         res.end(data);
         return;

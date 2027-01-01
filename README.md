@@ -605,9 +605,12 @@ Checks (Node, project, locators, duplicate/locator validation).
   the selected device(s) (reset / trace / repeat-per-device / retry / timeout options)
 - **Locators** — grouped by page, searchable; copy a `t.tap('name')` snippet
 - **Live Run** — the running scenario's **NL workflow highlights the active step**
-  (○ pending → ▶ running → ✓ passed / ✗ failed), with a **screenshot per step**, durations,
-  error text, a step log, the final summary and a link to `report.html`; run history is kept and
-  can be replayed
+  (○ pending → ▶ running → ✓ passed / ✗ failed), with **before/after screenshots per step**,
+  durations, error text, a step log, the final summary and a working `report.html` link; run
+  history is kept and can be replayed
+
+> Health checks (`xcrun xctrace`, ~1.2 s) and workflow parsing are cached for ~20 s, so state
+> polling is instant — the **Refresh** button forces a fresh check.
 
 **Implementation notes:** the server binds to `127.0.0.1` only, has no dependencies beyond Node's
 built-in `http`, and streams progress via Server-Sent Events. It shares its runner with the CLI

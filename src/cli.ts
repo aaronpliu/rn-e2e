@@ -93,7 +93,8 @@ async function main(): Promise<void> {
     // watch live steps with screenshots, follow the NL workflow.
     //   npm run console [-- --port 7070] [--no-open]
     requireProject();
-    ensureConfig();
+    // The console loads config itself and reports config problems in its Checks
+    // panel — it must open even when devices.json is missing/broken.
     const { loadLocators } = await import('./locators.ts');
     await loadLocators();
     const { startConsole } = await import('./console-server.ts');
@@ -414,7 +415,7 @@ cd "${frameworkRoot}" && E2E_ROOT="${projectRoot()}" npx tsx src/cli.ts validate
 
   if (command === 'list') {
     requireProject();
-    ensureConfig();
+    // listing scenarios does not depend on devices.json
     const all = getScenarios();
     const byFeature = new Map<string, string[]>();
     for (const s of all) {

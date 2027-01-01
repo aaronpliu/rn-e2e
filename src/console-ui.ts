@@ -122,9 +122,9 @@ async function api(path, opts) {
   return data;
 }
 
-async function loadState() {
+async function loadState(force) {
   try {
-    state.data = await api('/api/state');
+    state.data = await api(force ? '/api/state?force=1' : '/api/state');
     renderHeader();
     renderView();
   } catch (e) {
@@ -466,7 +466,7 @@ function renderLive() {
   if (L.error) html += '<div class="banner bad">' + esc(L.error) + '</div>';
   if (summary) {
     html += '<div class="banner"><b>Run finished</b> — ' + summary.total + ' run(s), ' + summary.passed + ' passed, ' + summary.failed + ' failed ' +
-      (L.report?.html ? ' · <a href="/api/artifact/' + encodeURIComponent(relToArtifacts(L.report.html)) + '" target="_blank">open report.html</a>' : '') +
+      (L.report?.html ? ' · <a href="' + artifactUrl(L.report.html) + '" target="_blank">open report.html</a>' : '') +
       '</div>';
   }
   if (L.liveStop) html += '<div class="banner">Stop requested — finishing the current step…</div>';
@@ -500,8 +500,8 @@ function renderLive() {
         (st.durationMs !== undefined ? '<span class="meta">' + (st.durationMs / 1000).toFixed(1) + 's</span>' : '') + '</div>' +
         (st.error ? '<div class="meta" style="color:#ffb3b3">' + esc(st.error) + '</div>' : '') +
         '<div class="shots">' +
-        (st.before ? '<figure><img src="/api/artifact/' + encodeURIComponent(relToArtifacts(st.before)) + '" alt="before step"><figcaption>before</figcaption></figure>' : '') +
-        (st.after || st.screenshot ? '<figure><img src="/api/artifact/' + encodeURIComponent(relToArtifacts(st.after || st.screenshot)) + '" alt="after step"><figcaption>after</figcaption></figure>' : '') +
+        (st.before ? '<figure><img src="' + artifactUrl(st.before) + '" alt="before step"><figcaption>before</figcaption></figure>' : '') +
+        (st.after || st.screenshot ? '<figure><img src="' + artifactUrl(st.after || st.screenshot) + '" alt="after step"><figcaption>after</figcaption></figure>' : '') +
         '</div></div>';
     }).join('') + '</div></div></div>';
   }
@@ -520,6 +520,14 @@ function renderLive() {
   document.getElementById('run-again') && (document.getElementById('run-again').onclick = () => { state.view = 'scenarios'; renderView(); });
 }
 
+/** URL for an artifact inside the project's artifacts dir (per-segment encoding,
+ *  so the path keeps its directory structure and relative links in report.html work). */
+function artifactUrl(p) {
+  const rel = relToArtifacts(p || '');
+  if (!rel) return '';
+  return '/artifact/' + rel.split('/').map(encodeURIComponent).join('/');
+}
+
 function relToArtifacts(p) {
   if (!p) return '';
   const idx = p.lastIndexOf('/artifacts/');
@@ -528,7 +536,7 @@ function relToArtifacts(p) {
 
 /* ---------- Boot ---------- */
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { state.view = b.dataset.view; renderView(); });
-document.getElementById('refresh-state').onclick = () => loadState();
+document.getElementById('refresh-state').onclick = () => loadState(true);
 loadState();
 setInterval(() => { if (state.view !== 'live') loadState().catch(() => {}); }, 15000);
 </script>
