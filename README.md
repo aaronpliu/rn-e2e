@@ -621,8 +621,9 @@ built-in `http`, and streams progress via Server-Sent Events. It shares its runn
 project (`E2E_ROOT`); no Appium server or device is required to open it — the Checks panel says
 what is missing.
 
-> Device management in the console is **read-only** (status + health). Starting/stopping
-> emulators/simulators remains a CLI/IDE task for now.
+- **Devices** — registered devices with health, plus **emulators & simulators on this machine**
+  with **Start / Stop** buttons (experimental: Android AVDs via `emulator -avd`, iOS simulators via
+  `xcrun simctl boot/shutdown`; booting takes ~30–60 s and the health column refreshes on the next poll)
 
 ### 4.9 Organizing scenarios by feature
 

@@ -105,6 +105,7 @@ export function RENDER_CONSOLE_HTML(): string {
     <button data-view="overview" class="active">Overview</button>
     <button data-view="scenarios">Scenarios</button>
     <button data-view="locators">Locators</button>
+    <button data-view="devices">Devices</button>
     <button data-view="live">Live Run</button>
   </nav>
   <div id="view"></div>
@@ -150,6 +151,7 @@ function renderView() {
   if (view === 'overview') el.innerHTML = viewOverview();
   else if (view === 'scenarios') el.innerHTML = viewScenarios();
   else if (view === 'locators') el.innerHTML = viewLocators();
+  else if (view === 'devices') { el.innerHTML = viewDevices(); loadManagedDevices(); }
   else if (view === 'live') { el.innerHTML = viewLive(); loadRunsHistory(); }
   bindView(view);
 }
@@ -240,6 +242,50 @@ function viewLocators() {
       '<td><button data-copy="' + esc("await t.tap('" + n.name + "');") + '">copy snippet</button></td></tr>').join('') +
     '</tbody></table>').join('');
   return '<h2>Locators</h2>' + search + (pages || '<div class="empty">No locators loaded.</div>');
+}
+
+function viewDevices() {
+  const d = state.data; if (!d) return '';
+  const reg = d.devices.map(x => '<tr><td><b>' + esc(x.name) + '</b></td><td>' + esc(x.platform) + '</td><td>' + esc(x.kind || '') + '</td><td>' + esc(x.serial || x.udid || '—') + '</td>' +
+    '<td><span class="pill ' + (x.health.ok ? 'ok' : 'bad') + '">' + (x.health.ok ? 'healthy' : esc(x.health.reason || 'unhealthy')) + '</span></td></tr>').join('');
+  return '<h2>Devices</h2>' +
+    '<h3>Registered in config/devices.json</h3>' +
+    '<table><thead><tr><th>Name</th><th>Platform</th><th>Kind</th><th>Serial/UDID</th><th>Health</th></tr></thead><tbody>' + reg + '</tbody></table>' +
+    '<h3>Emulators &amp; simulators on this machine <span class="muted" style="font-weight:400">(experimental)</span></h3>' +
+    '<p class="muted" style="font-size:.8rem">Booting a device takes ~30–60 s; the health column above refreshes on the next state poll.</p>' +
+    '<div id="managed-devices" class="muted">loading…</div>';
+}
+
+async function loadManagedDevices() {
+  const el = document.getElementById('managed-devices');
+  if (!el) return;
+  try {
+    const data = await api('/api/devices/managed');
+    const render = (list, kind) => list.length === 0 ? '' :
+      '<h3 style="margin-top:.4rem">' + (kind === 'android' ? 'Android AVDs' : 'iOS simulators') + '</h3>' + list.map(x =>
+        '<div class="row" style="padding:.25rem 0"><b>' + esc(x.name) + '</b>' +
+        '<span class="pill ' + (x.state === 'booted' || x.state === 'shutdown' ? (x.state === 'booted' ? 'ok' : '') : '') + '">' + esc(x.state) + '</span>' +
+        (x.runtime ? '<span class="muted">' + esc(x.runtime) + '</span>' : '') +
+        (x.detail ? '<span class="muted">' + esc(x.detail) + '</span>' : '') +
+        '<span class="spacer" style="flex:1"></span>' +
+        (x.canStart ? '<button class="primary" data-dev="' + kind + '" data-action="start" data-id="' + esc(x.id) + '">Start</button>' : '') +
+        (x.canStop ? '<button class="danger" data-dev="' + kind + '" data-action="stop" data-id="' + esc(x.id) + '">Stop</button>' : '') +
+        '</div>').join('');
+    el.innerHTML = render(data.android, 'android') + render(data.ios, 'ios') ||
+      '<div class="empty">No AVDs or simulators found on this machine.</div>';
+    el.querySelectorAll('[data-dev]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      b.textContent = '…';
+      try {
+        const r = await api('/api/devices/' + b.dataset.dev + '/' + b.dataset.action, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: b.dataset.id }),
+        });
+        b.textContent = r.detail || (r.started || r.stopped ? 'done' : 'failed');
+        setTimeout(loadManagedDevices, 4000);
+      } catch (e) { b.textContent = 'error: ' + e.message; }
+    });
+  } catch (e) { el.textContent = 'error: ' + e.message; }
 }
 
 function viewLive() {

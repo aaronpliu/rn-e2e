@@ -358,6 +358,27 @@ export class ConsoleServer {
         sendJson(res, 200, await buildConsoleState({ force: url.searchParams.get('force') === '1' }));
         return;
       }
+      if (req.method === 'GET' && path === '/api/devices/managed') {
+        const { listAndroidAvds, listIosSimulators } = await import('./device-control.ts');
+        sendJson(res, 200, { android: listAndroidAvds(), ios: listIosSimulators() });
+        return;
+      }
+      if (req.method === 'POST' && /^\/api\/devices\/(android|ios)\/(start|stop)$/.test(path)) {
+        const guard = guardStateChange(req, `127.0.0.1:${this.port}`);
+        if (guard) { sendJson(res, 403, { error: guard }); return; }
+        // path = /api/devices/<android|ios>/<start|stop> → parts[3], parts[4]
+        const parts = path.split('/');
+        const platform = parts[3] as 'android' | 'ios';
+        const action = parts[4] as 'start' | 'stop';
+        const body = (await readJson(req)) as { id?: string };
+        if (!body?.id) { sendJson(res, 400, { error: 'Missing device id' }); return; }
+        const dc = await import('./device-control.ts');
+        const outcome = platform === 'android'
+          ? (action === 'start' ? dc.startAndroidAvd(body.id) : dc.stopAndroidEmulator(body.id))
+          : (action === 'start' ? dc.startIosSimulator(body.id) : dc.stopIosSimulator(body.id));
+        sendJson(res, 200, outcome);
+        return;
+      }
       if (req.method === 'GET' && path === '/api/runs') {
         sendJson(res, 200, [...runs.values()].map((r) => ({
           runId: r.runId, active: r.active, createdAt: r.createdAt,

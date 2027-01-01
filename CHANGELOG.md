@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Console **Devices view** (experimental): lists Android AVDs and iOS simulators on the machine with their boot state and offers Start / Stop (`emulator -avd` / `adb emu kill`, `xcrun simctl boot/shutdown/bootstatus`). New `src/device-control.ts`; endpoints `GET /api/devices/managed`, `POST /api/devices/<android|ios>/<start|stop>`.
+
 ### Changed
 - Console run options now match the CLI: engine selector, video recording (`all` / `on-failure`), skip-unavailable, and a **Preview plan** button (`POST /api/preview`) that shows the exact scenario × device assignment (sharding or repeat-per-device) without touching a device.
 
