@@ -7,26 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-02
+
 ### Added
 - Console **Appium server check and one-click start**: the Overview shows a red banner when the Appium server is unreachable and offers "Start Appium server" (`GET /api/appium`, `POST /api/appium/start`); the run error for a dead server is now accompanied by this actionable fix.
-
-### Added
 - Console **Devices view** (experimental): lists Android AVDs and iOS simulators on the machine with their boot state and offers Start / Stop (`emulator -avd` / `adb emu kill`, `xcrun simctl boot/shutdown/bootstatus`). New `src/device-control.ts`; endpoints `GET /api/devices/managed`, `POST /api/devices/<android|ios>/<start|stop>`.
-
-### Changed
-- Console run options now match the CLI: engine selector, video recording (`all` / `on-failure`), skip-unavailable, and a **Preview plan** button (`POST /api/preview`) that shows the exact scenario × device assignment (sharding or repeat-per-device) without touching a device.
-
-### Added
 - `npm run clean:artifacts [-- --keep <n> | --older-than <days>] [--force]`: delete old run folders under the project's `artifacts/` (dry-run by default, shows per-run sizes).
 - CI static checks now run against a fixture app project (`tests/fixtures/sample-app`): `validate:locators` plus a real `gen:scenarios --check` (the previous NL-sync step was a no-op in the framework repo).
 
 ### Changed
+- Console run options now match the CLI: engine selector, video recording (`all` / `on-failure`), skip-unavailable, and a **Preview plan** button (`POST /api/preview`) that shows the exact scenario × device assignment (sharding or repeat-per-device) without touching a device.
 - Console server hardening: state-changing routes reject cross-host/cross-origin/cross-site requests and cap request body size (64 KB).
 
 ### Fixed
 - `ConsoleServer.start()` with `port: 0` now uses the OS-assigned port in its URL (previously reported port 0, breaking programmatic clients).
-
-### Fixed
 - Console `report.html` link: the report is now served as `text/html` over a path-preserving `/artifact/<app>/<run>/…` URL, so it opens in the browser and its relative screenshot/video links resolve. `.html/.jpg/.xml/.txt` content types added.
 - `npm run console` / `npm run list` no longer crash when `config/devices.json` is missing — the console opens and reports it in the Checks panel.
 - Console `/api/state` is fast again: device-health checks are cached (TTL ~20 s, bypassed by Refresh with `?force=1`) and per-scenario workflows are cached by file mtime; warm calls drop from ~1.2 s to ~2 ms.
