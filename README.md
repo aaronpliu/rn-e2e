@@ -621,6 +621,10 @@ built-in `http`, and streams progress via Server-Sent Events. It shares its runn
 project (`E2E_ROOT`); no Appium server or device is required to open it — the Checks panel says
 what is missing.
 
+> **Appium not running?** The Overview shows a red banner and a **Start Appium server** button
+> (spawns the local Appium detached with the project-local home; it becomes "ready" within ~10 s
+> if drivers are installed). Devices must still be connected/booted — see the Devices view.
+
 - **Devices** — registered devices with health, plus **emulators & simulators on this machine**
   with **Start / Stop** buttons (experimental: Android AVDs via `emulator -avd`, iOS simulators via
   `xcrun simctl boot/shutdown`; booting takes ~30–60 s and the health column refreshes on the next poll)

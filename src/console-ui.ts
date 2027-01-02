@@ -173,8 +173,14 @@ function viewOverview() {
     ['Record a flow', 'E2E_ROOT=' + d.project.root + ' npm run record -- --app ' + (d.apps[0]?.key || '<app>') + ' --device ' + (d.devices[0]?.name || '<device>') + ' --page login'],
   ].map(([label, cmd]) => '<div class="card"><div class="t">' + esc(label) + '</div><pre class="snippet">' + esc(cmd) + '</pre></div>').join('');
 
+  const appiumCheck = d.checks.find(c => c.label === 'Appium server');
+  const appiumDown = appiumCheck && !appiumCheck.ok;
   return '<h2>Overview</h2>' +
-    (bad.length ? '<div class="banner bad">' + bad.map(c => '⚠ ' + esc(c.label) + ': ' + esc(c.detail)).join('<br>') + '</div>' : '') +
+    (appiumDown ? '<div class="banner bad"><b>Appium server is not reachable</b> — ' + esc(appiumCheck.detail) +
+      '. Scenarios cannot run until it is up.<br>' +
+      '<button class="primary" id="start-appium" style="margin-top:.4rem">Start Appium server</button>' +
+      ' <span class="muted">or run: npm run appium:start</span></div>' : '') +
+    (bad.filter(c => c !== appiumCheck).length ? '<div class="banner bad">' + bad.filter(c => c !== appiumCheck).map(c => '⚠ ' + esc(c.label) + ': ' + esc(c.detail)).join('<br>') + '</div>' : '') +
     '<div class="checks">' + checks + '</div>' +
     '<h3>Project</h3><div class="muted">' + esc(d.project.root) + '</div>' +
     '<h3>Apps</h3><div class="cards">' + apps + '</div>' +
@@ -314,7 +320,17 @@ async function loadRunsHistory() {
 /* ---------- Scenarios interactions ---------- */
 function bindView(view) {
   if (view === 'overview') {
-    // nothing
+    const sa = document.getElementById('start-appium');
+    if (sa) sa.onclick = async () => {
+      sa.disabled = true; sa.textContent = 'Starting Appium… (this can take ~10 s)';
+      try {
+        const r = await api('/api/appium/start', { method: 'POST' });
+        const appium = r.appium || {};
+        sa.textContent = appium.running ? ('✓ Appium ' + (appium.ready ? 'ready' : 'started') + ' at ' + appium.url) : ('Still not reachable: ' + (appium.detail || 'unknown'));
+        sa.disabled = false;
+        loadState(true);
+      } catch (e) { sa.textContent = 'error: ' + e.message; }
+    };
   }
   if (view === 'scenarios') {
     document.querySelectorAll('[data-toggle]').forEach(el => el.onclick = async (ev) => {

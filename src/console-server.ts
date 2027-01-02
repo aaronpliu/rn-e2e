@@ -238,6 +238,14 @@ export async function buildConsoleState(options: { force?: boolean } = {}): Prom
   }
 
   try {
+    const { checkAppium } = await import('./appium-control.ts');
+    const a = await checkAppium();
+    checks.push({ label: 'Appium server', ok: a.running && Boolean(a.ready), detail: a.running ? `${a.url} — ${a.detail}` : a.detail });
+  } catch (e) {
+    checks.push({ label: 'Appium server', ok: false, detail: e instanceof Error ? e.message : String(e) });
+  }
+
+  try {
     const { validateLocators } = await import('./locator-validate.ts');
     const v = await validateLocators();
     checks.push({ label: 'Locator validation', ok: v.problems.filter((p) => p.severity === 'error').length === 0, detail: v.problems.length > 0 ? v.problems.map((p) => p.message).join('; ') : 'no duplicates / invalid strategies' });
@@ -356,6 +364,25 @@ export class ConsoleServer {
       }
       if (req.method === 'GET' && path === '/api/state') {
         sendJson(res, 200, await buildConsoleState({ force: url.searchParams.get('force') === '1' }));
+        return;
+      }
+      if (req.method === 'GET' && path === '/api/appium') {
+        const { checkAppium } = await import('./appium-control.ts');
+        sendJson(res, 200, await checkAppium());
+        return;
+      }
+      if (req.method === 'POST' && path === '/api/appium/start') {
+        const guard = guardStateChange(req, `127.0.0.1:${this.port}`);
+        if (guard) { sendJson(res, 403, { error: guard }); return; }
+        const { startAppiumServer, checkAppium } = await import('./appium-control.ts');
+        const start = startAppiumServer();
+        // wait briefly so the UI can show whether it came up
+        let check = await checkAppium();
+        for (let i = 0; i < 20 && !check.running; i++) {
+          await new Promise((r) => setTimeout(r, 500));
+          check = await checkAppium();
+        }
+        sendJson(res, 200, { ...start, appium: check });
         return;
       }
       if (req.method === 'GET' && path === '/api/devices/managed') {
